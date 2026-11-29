@@ -202,8 +202,9 @@ async function otherMatters(db: pg.PoolClient, request: RunRequest): Promise<boo
       where (d.id = any ($1::uuid[]) or d.vault_id = any ($2::uuid[])
              or d.folder_id = any ($3::uuid[]))
         and d.matter_id is not null
-        and d.matter_id is distinct from coalesce($4,
-              (select t.matter_id from work.thread t where t.id = $5))
+        and d.matter_id is distinct from
+              case when $5::uuid is null then $4::uuid
+                   else (select t.matter_id from work.thread t where t.id = $5) end
       limit 1`,
     [
       of("upload"),
@@ -511,6 +512,22 @@ export function createWorkflows(pool: pg.Pool, options: WorkflowsOptions): Workf
       }
       const issues: InputIssue[] = checkInputs(definition, request.inputs);
       if (issues.length > 0) return fail("INPUT_INVALID", issues);
+      if (request.thread_id) {
+        const thread = await asApp(pool, principal, async (db) =>
+          UUID.test(request.thread_id as string)
+            ? (
+                await db.query<{ matter_id: string | null }>(
+                  "select matter_id from work.thread where id = $1",
+                  [request.thread_id],
+                )
+              ).rows[0]
+            : undefined,
+        );
+        if (!thread) return fail("NOT_FOUND");
+        if (request.matter_id && request.matter_id !== thread.matter_id) {
+          return fail("MIXED_MATTERS");
+        }
+      }
       // Said now: otherwise the run would quietly leave another matter's files out.
       const other = await asApp(pool, principal, (db) => otherMatters(db, request));
       if (other) return fail("MIXED_MATTERS");

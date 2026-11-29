@@ -517,4 +517,35 @@ describe("a matter's files in a workflow", () => {
     expect(await read(null, theirs)).toBe(0);
     expect(await read(two, free)).toBe(1);
   });
+
+  it("cannot be carried into a thread of another matter by naming theirs", async () => {
+    const h = harness();
+    const who = await seedMember(pool);
+    const cookie = await h.signIn(who);
+    const one = await newMatter(pool, who);
+    const thread = async (matter: string | null) =>
+      (
+        await pool.query<{ id: string }>(
+          `insert into work.thread (workspace_id, owner_id, matter_id, title)
+           values ($1, $2, $3, 't') returning id`,
+          [who.workspaceId, who.userId, matter],
+        )
+      ).rows[0]?.id as string;
+    const listed = await h.call(cookie, "GET", "/workflows?filter[catalogue]=true");
+    const timeline = listed.body.workflows.find(
+      (w: { catalogue_key: string }) => w.catalogue_key === "timeline",
+    );
+    for (const elsewhere of [await thread(await newMatter(pool, who)), await thread(null)]) {
+      const refused = await h.call(cookie, "POST", `/workflows/${timeline.id}/run`, {
+        inputs: { Documents: [{ kind: "upload", ref: randomUUID() }] },
+        thread_id: elsewhere,
+        matter_id: one,
+      });
+      expect(refused.status).toBeGreaterThanOrEqual(400);
+      const { rowCount } = await pool.query("select 1 from work.run where thread_id = $1", [
+        elsewhere,
+      ]);
+      expect(rowCount).toBe(0);
+    }
+  });
 });

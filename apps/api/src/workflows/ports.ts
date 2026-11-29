@@ -67,8 +67,9 @@ export function workflowFiles(pool: pg.Pool): FilePort {
         const query = (where: string) =>
           db.query<ResolvedFile>(
             `${latest} where ${where}
-                and (d.matter_id is null or d.matter_id = coalesce($2,
-                      (select t.matter_id from work.thread t where t.id = $3)))
+                and (d.matter_id is null or d.matter_id =
+                      case when $3::uuid is null then $2::uuid
+                           else (select t.matter_id from work.thread t where t.id = $3) end)
               order by d.name limit ${LIVE_FILES}`,
             [ref.ref, run.matter_id, run.thread_id],
           );

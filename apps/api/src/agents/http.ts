@@ -15,7 +15,7 @@ import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import type { AgentRuns } from "../agent-runs/runs.js";
-import { MatterRequiredError } from "../agent-runs/runs.js";
+import { MatterRequiredError, MixedMattersError } from "../agent-runs/runs.js";
 import type { Client, Principal } from "../auth/auth.js";
 import type { AgentFailure, Agents } from "./agents.js";
 import type { AgentSharing } from "./config.js";
@@ -289,7 +289,8 @@ export function agentHttp(options: {
       });
       return c.json(started, 202);
     } catch (err) {
-      if (err instanceof MatterRequiredError) return err.getResponse();
+      if (err instanceof MatterRequiredError || err instanceof MixedMattersError)
+        return err.getResponse();
       if (err instanceof AgentRunError)
         return c.json({ code: err.code, message: err.message }, 403);
       throw err;
