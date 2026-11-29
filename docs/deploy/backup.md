@@ -27,7 +27,7 @@ To run it every night, add to your crontab:
 ## Keep the record of deletions
 
 A restored backup must not bring back what was deleted after it was taken. The record of what
-was deleted (ids and times, no names or content) lives in the database, so a lost server takes
+was deleted, and who could get in (ids, roles and permissions; no names or content), lives in the database, so a lost server takes
 it along. Export it often, and copy it off the server too:
 
 <!-- ci:ledger -->
@@ -100,16 +100,42 @@ the code (it builds the tool image if it has to). It asks for the passphrase wit
 The settings and keys are written to a new `backups/keys-…` folder. Move `.env` and `app.env`
 into `infra/compose` and delete the folder.
 
+## What a restore replays
+
+From the record (or the database being replaced), a restore applies again what was taken away
+after the backup point. It only narrows access, never grants it:
+
+- deletion of vaults, folders, documents, threads and review tables;
+- accounts suspended or removed; roles lowered (a role that cannot be shown to be no wider is
+  removed and must be given again); permissions, group memberships and group role mappings
+  removed; single sign-on links removed;
+- sharing, playbook and Space access removed, lowered or shortened; Space parties removed; API
+  tokens revoked or shortened; guests closed;
+- ethical walls added (also named person by person), wall exceptions removed, matters made more
+  restrictive; legal holds placed;
+- "zero data retention only", a first region rule, and matter model denials.
+
+Every pending invitation, to a user or a guest, is withdrawn: send it again.
+
+Access is taken from the record you give with `--ledger` and from the database being replaced,
+both when both are usable. A record says who could get in at the moment it was exported. One
+exported before the backup was taken is not used, nor is one from a database that has since been
+restored from an older backup. With two records, anything removed when the older one was
+exported and given back later is taken away again: give it again. The restore warns about matters left listing nobody and workspaces
+left without a full administrator.
+
 ## What a restore does not replay
 
-Only deletion of vaults, folders, documents, threads and review tables is replayed. Check by
-hand, from your records, anything else changed after the backup point:
+Check by hand, from your records, anything else changed after the backup point:
 
-- people removed or whose roles changed, and ethical walls added: **review these before
-  letting anyone back in**;
-- API tokens revoked since the backup (they work again);
+- passwords changed and second factors removed (the earlier ones work again);
+- single sign-on, connector, per-person tool blocks and model settings, other than those above;
+- a changed region rule, and roles hidden from the model selector;
+- owners changed, and items moved under a different matter;
+- playbooks unpublished, and the last view limit on a playbook (it is kept rather than opening
+  the playbook to everyone);
 - deleted memories, library items, drafts' earlier versions, agents, playbooks and Spaces;
-- retention holds set or released.
+- legal holds released since (they are in force again).
 
 Scheduled work held by Temporal returns to the backup point and may run again. Audit anchors
 written after the backup point will not match the restored chain; that is expected.
