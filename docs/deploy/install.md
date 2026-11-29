@@ -244,4 +244,3 @@ Change these only to use a service of your own, by editing the compose file.
 
 Hand administrators [the administrator guide](../guides/admin.md), users
 [the user guide](../guides/user.md) and your champion [the checklist](../guides/champion.md).
-
