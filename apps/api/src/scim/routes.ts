@@ -55,6 +55,8 @@ const serviceProviderConfig = (base: string) => ({
 export function scimRoutes(
   scim: Scim,
   clientOf: (c: Context) => { ip: string | null; userAgent: string | null },
+  /** Whether an address is outside the install's list, so SCIM's own list has to admit it. */
+  outside: (ip: string | null) => boolean = () => false,
 ) {
   const app = new Hono<Env>();
   const send = (
@@ -114,7 +116,7 @@ export function scimRoutes(
     if (!token) throw new ScimError(401, undefined, "A bearer token is required.");
     const client = clientOf(c);
     const route = `${c.req.method} ${new URL(c.req.url).pathname.replace(/[0-9a-f-]{36}/g, ":id")}`;
-    const auth = await scim.authenticate(token, client.ip, route);
+    const auth = await scim.authenticate(token, client.ip, route, outside(client.ip));
     c.set("ctx", { ...auth, userAgent: client.userAgent, base: base(c) });
     await next();
   });

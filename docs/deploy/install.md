@@ -169,6 +169,12 @@ Who may sign in. These are read from `app.env` only: in `.env` they have no effe
 | `LEGALLABS_SESSION_IDLE_MINUTES` | Sign-out after this long unused (60). Every sign-in also ends after 12 hours.      |
 | `LEGALLABS_ALLOWED_IPS`          | Addresses or CIDR blocks that may reach the app, comma separated. Empty means any. |
 
+`LEGALLABS_ALLOWED_IPS` does not cover health checks, signed webhooks under `/hooks/`, or, in
+one case, [SCIM](../identity/scim.md#behind-an-address-list). If you use SCIM, give each
+workspace that does a SCIM `ip_allowlist` with your identity provider's addresses, or add those
+addresses to `LEGALLABS_ALLOWED_IPS`. With neither, the provider is refused and **people removed
+there keep their access here**. The API warns of this at startup when the list is set.
+
 Keys and models of your own: under Models, an administrator can give a model the workspace's own
 API key, or add an OpenAI-compatible endpoint (for example vLLM) with its address ending before
 `/chat/completions`, then enable it for roles. A model with its own key is billed to that key only.
@@ -255,7 +261,11 @@ Change these only to use a service of your own, by editing the compose file.
 
 For a security review, this writes a folder under `backups/` with the install's row-level
 security coverage, models and connectors, retention and holds, walls, sign-in settings and audit
-chain verification, with a manifest of hashes and a list of what it cannot show:
+chain verification, with a manifest of hashes and a list of what it cannot show. Connector and
+model addresses are given as origin and path only (no user, password, query or fragment; a
+secret placed in the path itself would still show). Audit chains are checked against the daily
+anchors held in the database; for evidence that does not rest on the database, compare them with
+the copies written under `audit-anchors/` in the object store:
 
 ```bash
 ./legallabs evidence

@@ -10,6 +10,7 @@ import {
   type Bucket,
   createBackup,
   exportLedger,
+  type Ledger,
   openArchive,
   restoreBackup,
   sealArchive,
@@ -62,6 +63,8 @@ const ids = {
   keys: {} as Record<string, string>,
 };
 const quiet = () => {};
+const kept: Ledger[] = [];
+const keepRecord = async (record: Ledger) => void kept.push(record);
 
 async function addDocument(url: string, name: string) {
   const bytes = new TextEncoder().encode(`${name} ${randomUUID()}`);
@@ -331,6 +334,7 @@ describe("restore replays later deletions (SEC-030)", () => {
   it("refuses without a record of what was deleted since", async () => {
     await expect(
       restoreBackup({
+        keepRecord,
         databaseUrl: named(clean),
         database: clean,
         bucket: memoryBucket(),
@@ -343,6 +347,7 @@ describe("restore replays later deletions (SEC-030)", () => {
   it("brings the data back into a clean database, without what was deleted", async () => {
     const restored = memoryBucket();
     const report = await restoreBackup({
+      keepRecord,
       databaseUrl: named(clean),
       database: clean,
       bucket: restored,
@@ -418,6 +423,7 @@ describe("restore replays later deletions (SEC-030)", () => {
 
   it("reads the record from the database it replaces, when that one still answers", async () => {
     const report = await restoreBackup({
+      keepRecord,
       databaseUrl: named(live),
       database: live,
       bucket,
@@ -442,6 +448,7 @@ describe("a restore that fails part-way (F-109)", () => {
     run<{ id: string }>(named(broken), "select id from content.document where id = $1", [doc]);
   const attempt = (target: Bucket) =>
     restoreBackup({
+      keepRecord,
       databaseUrl: named(broken),
       database: broken,
       bucket: target,
@@ -452,11 +459,13 @@ describe("a restore that fails part-way (F-109)", () => {
   beforeAll(async () => {
     await run(server, `create database ${broken}`);
     await restoreBackup({
+      keepRecord,
       databaseUrl: named(broken),
       database: broken,
       bucket: bucketOf,
       dir: backupDir,
       acceptUnreplayed: true,
+      acceptUnreplayedAccess: true,
       print: quiet,
     });
     backup = join(dir, "broken");
@@ -525,5 +534,162 @@ describe("a restore that fails part-way (F-109)", () => {
     bucketOf.objects.set(later, new Uint8Array([1]));
     const report = await attempt(bucketOf);
     expect(report.unreferenced).toContain(later);
+  });
+});
+
+describe("restoring a backup older than an earlier restore (F-142)", () => {
+  const twice = `ll_twice_${suffix}`;
+  const lines: string[] = [];
+  const held: Ledger[] = [];
+  const first = join(dir, "twice-first");
+  const second = join(dir, "twice-second");
+  const it_ = { ws: "", user: "", other: "", token: "", playbook: "" };
+  const target = (backup: string, extra: Partial<Parameters<typeof restoreBackup>[0]> = {}) =>
+    restoreBackup({
+      databaseUrl: named(twice),
+      database: twice,
+      bucket: memoryBucket(),
+      dir: backup,
+      keepRecord: async (record) => void held.push(record),
+      print: (line) => lines.push(line),
+      ...extra,
+    });
+  const snapshot = (into: string) =>
+    createBackup({
+      databaseUrl: named(twice),
+      databases: [twice],
+      bucket: memoryBucket(),
+      dir: into,
+      print: quiet,
+    });
+  const revoked = async () =>
+    (
+      await run<{ revoked: boolean }>(
+        named(twice),
+        "select revoked_at is not null as revoked from core.api_token where id = $1",
+        [it_.token],
+      )
+    )[0]?.revoked;
+  const one = async (text: string, params: unknown[]) =>
+    (await run<{ id: string }>(named(twice), `${text} returning id`, params))[0]?.id ?? "";
+
+  beforeAll(async () => {
+    await run(server, `create database ${twice}`);
+    await migrate(named(twice));
+    it_.ws = await one("insert into core.workspace (slug, name, region) values ($1, $1, 'au')", [
+      `tw-${suffix}`,
+    ]);
+    const person = (email: string) =>
+      one(`insert into core."user" (workspace_id, email, status) values ($1, $2, 'active')`, [
+        it_.ws,
+        email,
+      ]);
+    it_.user = await person("a@example.test");
+    it_.other = await person("b@example.test");
+    it_.token = await one(
+      `insert into core.api_token (workspace_id, principal_id, name, token_hash, scopes, expires_at)
+       values ($1, $2, 'ci', $3, '{whoami}', now() + interval '1 day')`,
+      [it_.ws, it_.user, randomBytes(32)],
+    );
+    it_.playbook = randomUUID();
+    const version = randomUUID();
+    const client = new pg.Client({ connectionString: named(twice) });
+    await client.connect();
+    await client.query("begin");
+    await client.query(
+      `insert into work.playbook (id, workspace_id, owner_id, name, contract_type, version_id)
+       values ($1, $2, $3, 'NDA', 'nda', $4)`,
+      [it_.playbook, it_.ws, it_.user, version],
+    );
+    await client.query(
+      `insert into work.playbook_version
+         (id, workspace_id, playbook_id, no, name, contract_type, rules, created_by)
+       values ($1, $2, $3, 1, 'NDA', 'nda', '[]', $4)`,
+      [version, it_.ws, it_.playbook, it_.user],
+    );
+    await client.query("commit");
+    await client.end();
+    const grant = (user: string) =>
+      run(
+        named(twice),
+        `insert into work.playbook_grant
+           (workspace_id, playbook_id, principal_type, principal_id, level, granted_by)
+         values ($1, $2, 'user', $3, 'view', $4)`,
+        [it_.ws, it_.playbook, user, it_.user],
+      );
+    await grant(it_.user);
+    await snapshot(first);
+    await snapshot(second);
+    // Since both backups: the view limit moved to someone else.
+    await run(named(twice), "delete from work.playbook_grant where principal_id = $1", [it_.user]);
+    await grant(it_.other);
+  });
+
+  afterAll(async () => {
+    for (const name of [twice, `${twice}_restoring`, `${twice}_old`]) {
+      await run(server, `drop database if exists ${name} with (force)`);
+    }
+  });
+
+  it("warns of a playbook a removed person can still view", async () => {
+    await target(first);
+    expect(lines.join("\n")).toMatch(new RegExp(`warning: playbook ${it_.playbook} `));
+  });
+
+  it("refuses when no record of access can be used, and says which it left out", async () => {
+    // Taken away after the first restore: only this database knows.
+    await run(named(twice), "update core.api_token set revoked_at = now() where id = $1", [
+      it_.token,
+    ]);
+    lines.length = 0;
+    await expect(target(second)).rejects.toThrow(/no usable record of who has lost access/);
+    expect(lines.join("\n")).toMatch(/not used for access: the database being replaced/);
+    expect(await revoked()).toBe(true);
+  });
+
+  it("does not count a record from an earlier release or another install", async () => {
+    const current = (await exportLedger(named(twice))) as Ledger;
+    const { access: record, ...legacy } = current;
+    lines.length = 0;
+    await expect(target(second, { ledger: legacy })).rejects.toThrow(/no usable record/);
+    expect(lines.join("\n")).toMatch(/--ledger file.*earlier release/);
+    const elsewhere = { ...current, access: { ...record, workspaces: [randomUUID()] } } as Ledger;
+    lines.length = 0;
+    await expect(target(second, { ledger: elsewhere })).rejects.toThrow(/no usable record/);
+    expect(lines.join("\n")).toMatch(/--ledger file.*another install/);
+  });
+
+  it("replaces nothing when the record can't be kept", async () => {
+    await expect(
+      target(second, {
+        acceptUnreplayedAccess: true,
+        keepRecord: async () => {
+          throw new Error("the disk is full");
+        },
+      }),
+    ).rejects.toThrow(/disk is full/);
+    expect(await revoked()).toBe(true);
+  });
+
+  it("names a stale record even when it goes ahead, once told to", async () => {
+    const stale = { exported_at: "2000-01-01T00:00:00.000Z", entries: [] };
+    lines.length = 0;
+    held.length = 0;
+    await target(second, {
+      ledger: { ...stale, access: (await exportLedger(named(twice)))?.access } as Ledger,
+      acceptUnreplayedAccess: true,
+    });
+    expect(lines.join("\n")).toMatch(/--ledger file.*before this backup/);
+    // The database that was dropped is the only one that knew the token was revoked.
+    expect(await revoked()).toBe(false);
+    expect(held).toHaveLength(1);
+    expect(held[0]?.access?.live_tokens).not.toContain(it_.token);
+  });
+
+  it("keeps the record a restore interrupted during the swap left behind", async () => {
+    await run(server, `alter database ${twice} rename to ${twice}_old`);
+    held.length = 0;
+    await target(second, { acceptUnreplayed: true, acceptUnreplayedAccess: true });
+    expect(held.map((r) => r.access?.workspaces)).toContainEqual([it_.ws]);
   });
 });

@@ -320,17 +320,15 @@ export async function exportLedger(databaseUrl: string): Promise<Ledger | null> 
   }
 }
 
-// Whether the database being replaced is this install, and so knows what it deleted since.
-async function ownRecord(databaseUrl: string, manifest: Manifest): Promise<Ledger | null> {
-  const ledger = await exportLedger(databaseUrl);
-  if (!ledger) return null;
-  const same = await withClient(databaseUrl, (client) =>
-    client.query("select 1 from core.workspace where id = any ($1::uuid[]) limit 1", [
-      manifest.workspaces,
-    ]),
-  );
-  return same.rowCount ? ledger : null;
+// What a database about to be dropped holds on record, if anything.
+async function heldRecord(databaseUrl: string, database: string): Promise<Ledger | null> {
+  const ledger = await exportLedger(urlFor(databaseUrl, database));
+  return ledger && (ledger.entries.length || ledger.access?.workspaces.length) ? ledger : null;
 }
+
+// Whether a record is of the install the backup was taken from.
+const sameInstall = (ledger: Ledger, manifest: Manifest) =>
+  (ledger.access?.workspaces ?? []).some((id) => manifest.workspaces.includes(id));
 
 // Whether a record's database kept everything since this backup point: every restore it went
 // through since then started no earlier and replayed access.
@@ -338,6 +336,16 @@ function complete(ledger: Ledger, since: string): boolean {
   return (ledger.access?.restores ?? [])
     .filter((r) => r.at > since)
     .every((r) => r.access_replayed && (r.backup_point ?? "") >= since);
+}
+
+// Why a record can't say who has lost access since the backup point; null when it can.
+function unusable(ledger: Ledger, manifest: Manifest): string | null {
+  if (!ledger.access) return "it has no access record: an earlier release wrote it";
+  if (!sameInstall(ledger, manifest)) return "it is from another install";
+  if (ledger.exported_at < manifest.snapshot_at) return "it was exported before this backup";
+  return complete(ledger, manifest.snapshot_at)
+    ? null
+    : "its database has since been restored from an older backup, or without access";
 }
 
 // What happened last to each object since the backup point.
@@ -448,7 +456,7 @@ export interface RestoreReport {
   /** How far the record of later deletions reaches; null when there was none. */
   deletions_known_to: string | null;
   replayed: { object_type: ObjectType; object_id: string; action: "binned" | "purged" }[];
-  /** Access taken away again; null when no record as new as the backup had it. */
+  /** Access taken away again; null when no record was usable and that was accepted. */
   access: AccessReplay | null;
   files: number;
   /** Stored files the restored database knows nothing about, added after the backup point. */
@@ -503,6 +511,10 @@ export async function restoreBackup(options: {
   ledger?: Ledger | null;
   /** Restore even though what was deleted since is unknown. */
   acceptUnreplayed?: boolean;
+  /** Restore even though who has lost access since is unknown. */
+  acceptUnreplayedAccess?: boolean;
+  /** Puts the record of a database about to be dropped somewhere safe; throwing stops it all. */
+  keepRecord(record: Ledger): Promise<void>;
   print(line: string): void;
 }): Promise<RestoreReport> {
   const { databaseUrl, bucket, dir, print } = options;
@@ -510,15 +522,6 @@ export async function restoreBackup(options: {
   const manifest = readManifest(dir);
   const broken = objectProblems(dir, manifest);
   if (broken.length) throw new Error(`the backup is damaged:\n${broken.join("\n")}`);
-
-  const own = await ownRecord(databaseUrl, manifest);
-  const ledgers = [options.ledger, own].filter((l): l is Ledger => Boolean(l));
-  if (ledgers.length === 0 && !options.acceptUnreplayed) {
-    throw new Error(
-      "refusing to restore: there is no record of later deletions, so deleted items would come " +
-        "back. Give the exported record, or accept that explicitly.",
-    );
-  }
 
   const admin = urlFor(databaseUrl, "postgres");
   await withClient(admin, async (client) => {
@@ -528,6 +531,47 @@ export async function restoreBackup(options: {
     );
     if (serving.rowCount) throw new Error("the API or worker is still connected; stop them first");
   });
+
+  const current = await heldRecord(databaseUrl, target);
+  // Left by a restore stopped during the swap, when it may be the only database there is.
+  const leftover = await heldRecord(databaseUrl, `${target}_old`);
+  const replaced = current ?? leftover;
+  const own = replaced && sameInstall(replaced, manifest) ? replaced : null;
+  const ledgers = [options.ledger, own].filter((l): l is Ledger => Boolean(l));
+  // Who could get in. Each record only narrows, so every usable one is applied, oldest first:
+  // a stale export can't undo what the database being replaced has taken away since.
+  const records: Ledger[] = [];
+  for (const [source, ledger] of [
+    ["the supplied --ledger file", options.ledger],
+    ["the database being replaced", replaced],
+    ["the database a stopped restore left behind", current ? leftover : null],
+  ] as const) {
+    if (!ledger) continue;
+    const why =
+      current && ledger === leftover
+        ? "the database being replaced is newer"
+        : unusable(ledger, manifest);
+    if (why) print(`warning: not used for access: ${source} (as of ${ledger.exported_at}): ${why}`);
+    else records.push(ledger);
+  }
+  records.sort((a, b) => a.exported_at.localeCompare(b.exported_at));
+  if (ledgers.length === 0 && !options.acceptUnreplayed) {
+    throw new Error(
+      "refusing to restore: there is no record of later deletions, so deleted items would come " +
+        "back. Give the exported record, or accept that with --accept-unreplayed-deletions.",
+    );
+  }
+  if (records.length === 0 && !options.acceptUnreplayedAccess) {
+    throw new Error(
+      "refusing to restore: there is no usable record of who has lost access since this backup, " +
+        "so removed accounts, walls and tokens would come back. Give one exported since with " +
+        "--ledger, or accept that with --accept-unreplayed-access.",
+    );
+  }
+  // Before anything changes: the swap at the end drops these databases.
+  for (const record of [current, leftover]) {
+    if (record) await options.keepRecord(record);
+  }
   await markIncomplete(admin, target);
   const names = manifest.databases.map((db, i) => (i === 0 ? target : db.name));
   for (const [i, db] of manifest.databases.entries()) {
@@ -555,17 +599,6 @@ export async function restoreBackup(options: {
   const replayed: RestoreReport["replayed"] = [];
   const orphans = new Set<string>();
   const entries = toReplay(ledgers, manifest.snapshot_at);
-  // Who could get in. Each record only narrows, so every usable one is applied, oldest first:
-  // a stale export can't undo what the database being replaced has taken away since.
-  const records = [options.ledger, own]
-    .filter(
-      (l): l is Ledger =>
-        l?.access !== undefined &&
-        l !== null &&
-        l.exported_at >= manifest.snapshot_at &&
-        complete(l, manifest.snapshot_at),
-    )
-    .sort((a, b) => a.exported_at.localeCompare(b.exported_at));
   let access: AccessReplay | null = null;
   await withClient(restored, async (client) => {
     await client.query("begin");
@@ -639,6 +672,12 @@ export async function restoreBackup(options: {
     }
   });
   print(`ok: ${replayed.length} later deletions applied again`);
+  for (const id of (access as AccessReplay | null)?.kept_view_limits ?? []) {
+    print(
+      `warning: playbook ${id} keeps a view limit removed since the backup, so that it is not ` +
+        "opened to everyone; someone removed may still view it. Check who can.",
+    );
+  }
 
   const held = new Set(manifest.objects.map((o) => o.key));
   const unreferenced: string[] = [];

@@ -45,6 +45,15 @@ export function trustedProxiesFromEnv(env: NodeJS.ProcessEnv): string[] {
     .filter(Boolean);
 }
 
+/** Said at startup when a list is set, because it decides whether people can still be removed. */
+export function addressListWarning(allowed: string[]): string | null {
+  return allowed.length
+    ? "warning: LEGALLABS_ALLOWED_IPS is set. /scim/v2 is answered from outside it only for a " +
+        "workspace whose own SCIM ip_allowlist admits the address; otherwise add the identity " +
+        "provider to one of the two, or it cannot deprovision anyone."
+    : null;
+}
+
 /** `LEGALLABS_ALLOWED_IPS`: who may reach the install. A list that can't be read stops it. */
 export function allowedIpsFromEnv(env: NodeJS.ProcessEnv): string[] {
   const listed = (env.LEGALLABS_ALLOWED_IPS ?? "")

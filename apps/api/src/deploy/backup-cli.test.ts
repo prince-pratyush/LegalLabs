@@ -116,6 +116,27 @@ describe("legallabs backup", () => {
     expect(lines.join("\n")).toContain(`purged thread ${thread}`);
   });
 
+  it("keeps the record of what it replaces, and needs telling to do without access", async () => {
+    const [file = ""] = written("legallabs-");
+    const before = written("replaced-").length;
+    // Taken with an earlier restore in its history, so the first backup can't be replayed onto it.
+    await sql(
+      named(clean),
+      `update core."user" set status = 'suspended' where email = 'a@example.test'`,
+    );
+    expect(await call(clean, "restore", file)).toBe(0);
+    expect(written("replaced-").length).toBe(before + 1);
+    const [record = ""] = written("replaced-");
+    expect(statSync(record).mode & 0o777).toBe(0o600);
+    // A restore of nothing but a database with no record at all.
+    await sql(server, `drop database ${clean} with (force)`);
+    await sql(server, `create database ${clean}`);
+    expect(await call(clean, "restore", file, "--accept-unreplayed-deletions")).toBe(1);
+    expect(lines.at(-1)).toContain("--accept-unreplayed-access");
+    const flags = ["--accept-unreplayed-deletions", "--accept-unreplayed-access"];
+    expect(await call(clean, "restore", file, ...flags)).toBe(0);
+  });
+
   it("hands back the settings and keys the backup holds", async () => {
     const [file = ""] = written("legallabs-");
     expect(await call(live, "keys", file)).toBe(0);

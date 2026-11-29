@@ -45,3 +45,25 @@ a removed playbook group could be kept, and sign-in links, party connections, ex
 invitations were mishandled (F-138).
 
 What is not replayed is listed in [backup.md](../deploy/backup.md).
+
+## Restore, evidence pack and SCIM (F-142 to F-146)
+
+| ID    | Severity | Area          | Finding                                                                                                                                                                                                                                                              | Status                                                                                                                                                                                                                                    |
+| ----- | -------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F-142 | Medium   | Restore       | Restoring a backup taken before an earlier restore dropped the live access record as incomplete, so removed users, walls and tokens came back with only a warning, and then dropped the database holding it. A stale or older-format `--ledger` was ignored silently | Fixed: refused without a usable access record unless `--accept-unreplayed-access`; every record left out is named; the replaced database's record is sealed to `replaced-….tar.gpg` before anything changes (`api/deploy/backup.test.ts`) |
+| F-143 | Medium   | Evidence pack | The audit chain was verified without anchors, so a consistent rewrite or truncation reported ok                                                                                                                                                                      | Fixed: the workspace's anchors are checked (`api/deploy/evidence.test.ts`)                                                                                                                                                                |
+| F-144 | Medium   | Evidence pack | Connector addresses were exported as stored, with any user, password, query or fragment                                                                                                                                                                              | Fixed: origin and path only, for connectors and model endpoints                                                                                                                                                                           |
+| F-145 | Medium   | SCIM          | `LEGALLABS_ALLOWED_IPS` also covered `/scim/v2`, so an identity provider outside it could not deprovision anyone                                                                                                                                                     | Fixed in part: answered from outside only when the workspace's own SCIM list admits the address; otherwise still refused, with a startup warning and [documentation](../identity/scim.md#behind-an-address-list) (`api/app.test.ts`)      |
+| F-146 | Low      | Restore       | A view limit kept so that a playbook is not opened to everyone could leave a removed person able to view it, without saying so                                                                                                                                       | Fixed: the restore warns with the playbook id                                                                                                                                                                                             |
+
+Left open:
+
+- The anchors checked by the evidence pack are the database's own. Someone with owner rights who
+  rewrites both is only caught by comparing with the copies under `audit-anchors/`, which the
+  pack does not read, and which prove something only in a bucket with Object Lock.
+- A restore given a usable record older than the database being replaced, when that database's
+  own record can't be used, does not replay what was removed in between. It is named, and the
+  record is kept for checking by hand.
+- A workspace with no SCIM list, on an install with `LEGALLABS_ALLOWED_IPS`, still cannot be
+  deprovisioned from outside it.
+- A secret placed in an address's path is exported with the evidence pack.

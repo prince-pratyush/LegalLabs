@@ -59,4 +59,38 @@ describe("the evidence pack (SEC-050)", () => {
     );
     expect(events).toHaveLength(1);
   });
+
+  const chain = async () => {
+    const dir = join(mkdtempSync(join(tmpdir(), "evidence-")), "pack");
+    await writeEvidencePack(url.toString(), dir);
+    return JSON.parse(readFileSync(join(dir, "audit-chain.json"), "utf8"))[0].verification;
+  };
+
+  it("exports a connector's address without credentials or query (F-144)", async () => {
+    const [ws] = await run(url.toString(), "select id from core.workspace");
+    await run(
+      url.toString(),
+      `insert into admin.connector (workspace_id, name, url, auth_kind)
+       values ($1, 'dms', 'https://svc:hunter2@dms.example.test:8443/mcp/v1?key=sk-secret#frag', 'none')`,
+      [ws?.id],
+    );
+    const dir = join(mkdtempSync(join(tmpdir(), "evidence-")), "pack");
+    await writeEvidencePack(url.toString(), dir);
+    const text = readFileSync(join(dir, "data-flow.json"), "utf8");
+    expect(JSON.parse(text).connectors[0].url).toBe("https://dms.example.test:8443/mcp/v1");
+    expect(text).not.toMatch(/hunter2|sk-secret|frag|svc/);
+  });
+
+  it("reports a chain that no longer matches its anchors (F-143)", async () => {
+    const [ws] = await run(url.toString(), "select id from core.workspace");
+    expect((await chain()).ok).toBe(true);
+    // As if the tail was cut and rewritten: the anchor remembers another hash.
+    await run(
+      url.toString(),
+      `insert into admin.audit_anchor (workspace_id, day, last_seq, last_hash, storage_key)
+       values ($1, current_date - 1, 1, sha256('another history'), 'k')`,
+      [ws?.id],
+    );
+    expect(await chain()).toMatchObject({ ok: false, seq: 1 });
+  });
 });

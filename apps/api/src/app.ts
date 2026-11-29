@@ -344,13 +344,17 @@ export function createApp({
   });
 
   // SEC-044: with a list set, only those addresses are answered, signed in or not. Health checks
-  // and signed webhooks come from elsewhere and have their own protection.
+  // and signed webhooks come from elsewhere and have their own protection. So does SCIM, which
+  // would otherwise stop removing people: it takes its own token, and from outside the list
+  // only for a workspace whose own SCIM list admits the address.
   if (allowedIps.length) {
     app.use(async (c, next) => {
+      // The same path the router matches on, so what is let by here can only reach SCIM.
       const path = c.req.path;
       if (
         path !== "/healthz" &&
         !path.startsWith("/hooks/") &&
+        !(scim && (path === "/scim/v2" || path.startsWith("/scim/v2/"))) &&
         !ipAllowed(clientIp(c), allowedIps)
       ) {
         return c.json({ code: "IP_NOT_ALLOWED", message: "This network isn't allowed." }, 403);
@@ -590,7 +594,8 @@ export function createApp({
     );
   if (scim) {
     app.route("/api/v1", scimAdminRoutes(scim.admin, clientOf));
-    app.route("/scim/v2", scimRoutes(scim.service, clientOf));
+    const outside = (ip: string | null) => !ipAllowed(ip, allowedIps);
+    app.route("/scim/v2", scimRoutes(scim.service, clientOf, outside));
   }
   // Before the models admin, which also lists roles but for fewer people.
   if (users) app.route("/api/v1", userAdminRoutes(users, clientOf, now));

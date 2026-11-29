@@ -87,6 +87,35 @@ require it.
 Without a record it refuses. `--accept-unreplayed-deletions` restores anyway; deleted items
 will come back, so tell whoever is responsible for retention.
 
+It also refuses when no record can say who has lost access since the backup point. Each record
+it leaves out is named, with the reason: it has no access record (an earlier release wrote it),
+it is from another install, it was exported before the backup, or its database has since been
+restored from an older backup or without access. `--accept-unreplayed-access` restores anyway;
+accounts, walls, tokens and sharing removed since the backup point may then come back, so check
+them before letting anyone in.
+
+### The record of the database being replaced
+
+Before it changes anything, a restore writes what the database being replaced (and one left by a
+restore stopped part-way, if any) has on record to `backups/replaced-….tar.gpg`, used or not.
+That database is dropped at the end, so this may be the only copy. These files are encrypted
+like backups, are never removed automatically, and hold ids and permissions: delete them
+yourself once you no longer need them. If the record can't be written, nothing is replaced.
+
+### Restoring a backup older than your last restore
+
+After a restore, the live database can't speak for backups taken before that restore and after
+the one it restored. Give a record exported after the backup you want and before that restore,
+such as a `deletions-….tar.gpg` or the `replaced-….tar.gpg` it wrote:
+
+```text
+./legallabs backup restore backups/<backup> --ledger backups/<record>
+```
+
+Access removed after that restore is not in such a record. The newest `replaced-….tar.gpg`
+holds who could get in just before this restore; remove again by hand what it no longer lists.
+With no such record, only `--accept-unreplayed-access` restores it.
+
 ### If `.env` is lost
 
 With the backup file in `infra/compose/backups` and the passphrase, this needs only Docker and
@@ -118,11 +147,11 @@ after the backup point. It only narrows access, never grants it:
 Every pending invitation, to a user or a guest, is withdrawn: send it again.
 
 Access is taken from the record you give with `--ledger` and from the database being replaced,
-both when both are usable. A record says who could get in at the moment it was exported. One
-exported before the backup was taken is not used, nor is one from a database that has since been
-restored from an older backup. With two records, anything removed when the older one was
-exported and given back later is taken away again: give it again. The restore warns about matters left listing nobody and workspaces
-left without a full administrator.
+both when both are usable. A record says who could get in at the moment it was exported; one
+that can't be used is named (see above). With two records, anything removed when the older one was
+exported and given back later is taken away again: give it again. The restore warns about matters left listing nobody, workspaces
+left without a full administrator, and playbooks where a view limit was kept that may let
+someone removed since still view them (by playbook id).
 
 ## What a restore does not replay
 

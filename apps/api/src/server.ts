@@ -30,7 +30,12 @@ import { createSsoAdmin } from "./auth/oidc/admin.js";
 import { createOidcProviders } from "./auth/oidc/providers.js";
 import { createOidc } from "./auth/oidc/service.js";
 import { createCi } from "./ci/ci.js";
-import { allowedIpsFromEnv, createClientIp, trustedProxiesFromEnv } from "./client-ip.js";
+import {
+  addressListWarning,
+  allowedIpsFromEnv,
+  createClientIp,
+  trustedProxiesFromEnv,
+} from "./client-ip.js";
 import { createAnalyticsJob } from "./command-center/job.js";
 import { createCommandCenter } from "./command-center/service.js";
 import { assertRestrictedRole } from "./database-role.js";
@@ -188,6 +193,8 @@ const analyticsJob = createAnalyticsJob(pool, { store, log: (line) => console.lo
 analyticsJob.start();
 const allowedIps = allowedIpsFromEnv(process.env);
 if (allowedIps.length) console.log(`answering only these addresses: ${allowedIps.join(", ")}`);
+const addressWarning = addressListWarning(allowedIps);
+if (addressWarning) console.warn(addressWarning);
 // Signed-in sessions end after this long unused; open streams end with them.
 const sessionIdle = idleMinutes(process.env.LEGALLABS_SESSION_IDLE_MINUTES);
 const notifications = createNotifications(pool, { idleMinutes: sessionIdle });

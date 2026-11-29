@@ -170,6 +170,8 @@ export interface AccessReplay {
   closed_matters: string[];
   /** Workspaces left with nobody holding every permission. */
   unowned_workspaces: string[];
+  /** Playbooks where a view grant the newest record no longer has was kept (LAST_VIEW). */
+  kept_view_limits: string[];
 }
 
 export async function applyAccess(
@@ -441,8 +443,17 @@ export async function applyAccess(
         where u.workspace_id = w.id and u.status = 'active'
           and ('*' = any (u.extra_permissions) or '*' = any (coalesce(x.permissions, '{}'))))`,
   );
+  const kept = await client.query<{ id: string }>(
+    `select distinct t.playbook_id as id from work.playbook_grant t
+      where t.level = 'view' and t.workspace_id = any ($2::uuid[]) and not exists
+        (select 1 from jsonb_to_recordset($1::jsonb) r(${PLAYBOOKS.columns})
+          where ${PLAYBOOKS.same})
+      order by 1`,
+    [JSON.stringify(newest.playbook_grants), newest.workspaces],
+  );
   return {
     changed,
+    kept_view_limits: kept.rows.map((r) => r.id),
     unplaced_walls: unplaced.rowCount ?? 0,
     closed_matters: closed.rows.map((r) => r.id),
     unowned_workspaces: unowned.rows.map((r) => r.id),

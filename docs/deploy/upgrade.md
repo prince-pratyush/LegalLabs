@@ -53,3 +53,6 @@ docker compose --profile tools build
 
 On the same server the record of later deletions is read from the database being replaced, so
 nothing deleted since comes back. A version older than the record itself cannot replay it.
+
+If an earlier restore makes the record unusable the restore refuses and says why: see
+[restoring a backup older than your last restore](backup.md#restoring-a-backup-older-than-your-last-restore).
