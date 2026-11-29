@@ -194,6 +194,16 @@ export async function run(args: string[], io: BackupIo): Promise<number> {
       for (const r of report.replayed) {
         io.print(`replayed: ${r.action} ${r.object_type} ${r.object_id}`);
       }
+      for (const [what, rows] of Object.entries(report.access?.changed ?? {})) {
+        io.print(`replayed: ${what}: ${rows}`);
+      }
+      if (!report.access) {
+        io.print("warning: no record of later access changes; check accounts, walls and tokens");
+      } else if (report.access.unplaced_walls) {
+        io.print(
+          `warning: ${report.access.unplaced_walls} later wall(s) name people or groups the backup does not hold; add them again`,
+        );
+      }
       io.print(
         report.deletions_known_to
           ? `ok: restored to ${report.backup_point}; deletions known up to ${report.deletions_known_to} were applied again`

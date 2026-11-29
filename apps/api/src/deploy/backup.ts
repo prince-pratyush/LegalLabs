@@ -7,6 +7,7 @@ import type { Readable } from "node:stream";
 import { migrate, readAuditChain, verifyAuditChain } from "@legallabs/db";
 import { contentKey } from "@legallabs/storage";
 import pg from "pg";
+import { type AccessRecord, type AccessReplay, applyAccess, readAccess } from "./access-replay.js";
 
 // Backup, verify and restore of the database and the object store (06-security 5.9). Everything
 // here runs as the database owner, never from the serving process.
@@ -45,6 +46,8 @@ export interface LedgerEntry {
 export interface Ledger {
   exported_at: string;
   entries: LedgerEntry[];
+  /** Who could get in when this was exported; left out by earlier releases. */
+  access?: AccessRecord;
 }
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
@@ -288,7 +291,7 @@ export async function verifyBackup(options: {
 
 const AT = `to_char(at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
-/** The record of deletions in a live database; null when it has none to give. */
+/** The record of deletions and of access in a live database; null when it has none to give. */
 export async function exportLedger(databaseUrl: string): Promise<Ledger | null> {
   try {
     return await withClient(databaseUrl, async (client) => {
@@ -301,7 +304,8 @@ export async function exportLedger(databaseUrl: string): Promise<Ledger | null> 
                 ${AT} as at
            from retention.deletion_ledger order by at, id`,
       );
-      return { exported_at: new Date().toISOString(), entries: rows };
+      const access = await readAccess(client);
+      return { exported_at: new Date().toISOString(), entries: rows, access };
     });
   } catch (err) {
     // 3D000: there is no such database.
@@ -430,6 +434,8 @@ export interface RestoreReport {
   /** How far the record of later deletions reaches; null when there was none. */
   deletions_known_to: string | null;
   replayed: { object_type: ObjectType; object_id: string; action: "binned" | "purged" }[];
+  /** Access taken away again; null when no record as new as the backup had it. */
+  access: AccessReplay | null;
   files: number;
   /** Stored files the restored database knows nothing about, added after the backup point. */
   unreferenced: string[];
@@ -535,6 +541,12 @@ export async function restoreBackup(options: {
   const replayed: RestoreReport["replayed"] = [];
   const orphans = new Set<string>();
   const entries = toReplay(ledgers, manifest.snapshot_at);
+  // The newest record of who could get in. One older than the backup would undo later grants.
+  const latest = ledgers
+    .filter((l) => l.access && l.exported_at >= manifest.snapshot_at)
+    .sort((a, b) => a.exported_at.localeCompare(b.exported_at))
+    .at(-1);
+  let access: AccessReplay | null = null;
   await withClient(restored, async (client) => {
     await client.query("begin");
     const perWorkspace = new Map<string, number>();
@@ -566,6 +578,8 @@ export async function restoreBackup(options: {
         ],
       );
     }
+    // Nor may anyone get back what was taken from them since (SEC-030).
+    if (latest?.access) access = await applyAccess(client, latest.access);
     // A sign-in ended after the backup point must not come back with it.
     await client.query("update core.session set revoked_at = now() where revoked_at is null");
     const workspaces = await client.query<{ id: string }>("select id from core.workspace");
@@ -577,6 +591,7 @@ export async function restoreBackup(options: {
           JSON.stringify({
             backup_point: manifest.snapshot_at,
             replayed_deletions: perWorkspace.get(id) ?? 0,
+            access_replayed: access !== null,
           }),
         ],
       );
@@ -612,6 +627,7 @@ export async function restoreBackup(options: {
         .sort()
         .at(-1) ?? null,
     replayed,
+    access,
     files: manifest.objects.length,
     unreferenced,
   };

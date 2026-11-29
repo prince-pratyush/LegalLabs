@@ -27,7 +27,7 @@ To run it every night, add to your crontab:
 ## Keep the record of deletions
 
 A restored backup must not bring back what was deleted after it was taken. The record of what
-was deleted (ids and times, no names or content) lives in the database, so a lost server takes
+was deleted, and who could get in (ids, roles and permissions; no names or content), lives in the database, so a lost server takes
 it along. Export it often, and copy it off the server too:
 
 <!-- ci:ledger -->
@@ -100,16 +100,29 @@ the code (it builds the tool image if it has to). It asks for the passphrase wit
 The settings and keys are written to a new `backups/keys-…` folder. Move `.env` and `app.env`
 into `infra/compose` and delete the folder.
 
+## What a restore replays
+
+From the record (or the database being replaced), a restore applies again what was taken away
+after the backup point. It only narrows access, never grants it:
+
+- deletion of vaults, folders, documents, threads and review tables;
+- accounts suspended or removed, roles and permissions reduced, group memberships removed;
+- sharing, playbook and Space access removed or lowered; API tokens revoked; guests closed;
+- ethical walls added and wall exceptions removed; legal holds placed;
+- "zero data retention only" and region model rules.
+
+The record says who could get in at the moment it was exported, so changes after your last copy
+are not in it. A record exported before the backup was taken is not used for access.
+
 ## What a restore does not replay
 
-Only deletion of vaults, folders, documents, threads and review tables is replayed. Check by
-hand, from your records, anything else changed after the backup point:
+Check by hand, from your records, anything else changed after the backup point:
 
-- people removed or whose roles changed, and ethical walls added: **review these before
-  letting anyone back in**;
-- API tokens revoked since the backup (they work again);
+- passwords changed and second factors removed (the earlier ones work again);
+- single sign-on, connector and model settings, other than the two model rules above;
+- walls naming people or groups added after the backup (the restore says how many);
 - deleted memories, library items, drafts' earlier versions, agents, playbooks and Spaces;
-- retention holds set or released.
+- legal holds released since (they are in force again).
 
 Scheduled work held by Temporal returns to the backup point and may run again. Audit anchors
 written after the backup point will not match the restored chain; that is expected.

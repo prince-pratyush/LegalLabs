@@ -85,6 +85,66 @@ async function addDocument(url: string, name: string) {
   return id;
 }
 
+// Access that exists at the backup point and is taken away afterwards.
+const access = { leaver: "", group: "", token: "", matter: "", share: "" };
+
+async function seedAccess(url: string) {
+  const one = async (sql: string, params: unknown[]) =>
+    (await run<{ id: string }>(url, `${sql} returning id`, params))[0]?.id ?? "";
+  access.leaver = await one(
+    `insert into core."user" (workspace_id, email, status, extra_permissions)
+     values ($1, 'b@example.test', 'active', '{admin.audit,threads.use}')`,
+    [ids.ws],
+  );
+  access.group = await one(`insert into core."group" (workspace_id, name) values ($1, 'Deal')`, [
+    ids.ws,
+  ]);
+  await run(
+    url,
+    "insert into core.group_member (workspace_id, group_id, user_id) values ($1, $2, $3)",
+    [ids.ws, access.group, access.leaver],
+  );
+  access.token = await one(
+    `insert into core.api_token (workspace_id, principal_id, name, token_hash, scopes, expires_at)
+     values ($1, $2, 'ci', $3, '{whoami}', now() + interval '1 day')`,
+    [ids.ws, ids.user, randomBytes(32)],
+  );
+  access.share = await one(
+    `insert into core.share_grant (workspace_id, object_type, object_id, principal_type,
+                                   principal_id, level, granted_by)
+     values ($1, 'document', $2, 'user', $3, 'edit', $4)`,
+    [ids.ws, ids.kept, access.leaver, ids.user],
+  );
+  access.matter = await one(
+    `insert into core.matter (workspace_id, client_id, client_name, matter_number, matter_name,
+                              created_by) values ($1, 'C1', 'Acme', 'M-1', 'Sale', $2)`,
+    [ids.ws, ids.user],
+  );
+}
+
+async function takeAway(url: string) {
+  await run(
+    url,
+    `update core."user" set status = 'deprovisioned', extra_permissions = '{}' where id = $1`,
+    [access.leaver],
+  );
+  await run(url, "delete from core.group_member where user_id = $1", [access.leaver]);
+  await run(url, "update core.api_token set revoked_at = now() where id = $1", [access.token]);
+  await run(url, "update core.share_grant set level = 'view' where id = $1", [access.share]);
+  await run(
+    url,
+    `insert into core.wall (workspace_id, matter_id, principal_type, principal_id, effect)
+     values ($1, $2, 'user', $3, 'deny')`,
+    [ids.ws, access.matter, ids.user],
+  );
+  await run(
+    url,
+    `insert into retention.hold (workspace_id, object_type, object_id, reason, set_by)
+     values ($1, 'matter', $2, 'dispute', $3)`,
+    [ids.ws, access.matter, ids.user],
+  );
+}
+
 beforeAll(async () => {
   for (const name of [live, clean]) await run(server, `create database ${name}`);
   await migrate(named(live));
@@ -117,6 +177,7 @@ beforeAll(async () => {
      values ($1, $2, $3, now() + interval '1 hour')`,
     [ids.ws, ids.user, randomBytes(32)],
   );
+  await seedAccess(url);
   await run(url, `select set_config('app.workspace_id', $1, false)`, [ids.ws]);
   const client = new pg.Client({ connectionString: url });
   await client.connect();
@@ -200,6 +261,7 @@ describe("restore replays later deletions (SEC-030)", () => {
       [ids.binned],
     );
     await run(named(live), "delete from work.thread where id = $1", [ids.thread]);
+    await takeAway(named(live));
     ledger = await exportLedger(named(live));
   });
 
@@ -253,6 +315,29 @@ describe("restore replays later deletions (SEC-030)", () => {
       "select action, details from admin.audit_event where action = 'restore.completed'",
     );
     expect(events[0]?.details.replayed_deletions).toBe(3);
+  });
+
+  it("takes away again the access taken away since the backup", async () => {
+    const [state] = await run<Record<string, unknown>>(
+      named(clean),
+      `select (select status from core."user" where id = $1) as status,
+              (select extra_permissions from core."user" where id = $1) as permissions,
+              (select count(*)::int from core.group_member where user_id = $1) as groups,
+              (select revoked_at is not null from core.api_token where id = $2) as revoked,
+              (select level from core.share_grant where id = $3) as level,
+              (select count(*)::int from core.wall where matter_id = $4) as walls,
+              (select count(*)::int from retention.hold where object_id = $4) as holds`,
+      [access.leaver, access.token, access.share, access.matter],
+    );
+    expect(state).toEqual({
+      status: "deprovisioned",
+      permissions: [],
+      groups: 0,
+      revoked: true,
+      level: "view",
+      walls: 1,
+      holds: 1,
+    });
   });
 
   it("reads the record from the database it replaces, when that one still answers", async () => {
