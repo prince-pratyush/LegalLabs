@@ -2,6 +2,7 @@ import { firesOn, nextScheduledRun, type Schedule } from "@legallabs/contracts";
 import type pg from "pg";
 import type { AgentRuns } from "../agent-runs/runs.js";
 import { asApp, asWorker } from "../db.js";
+import { matterRequired } from "../matters/required.js";
 import type { Agents } from "./agents.js";
 import type { SchedulePort } from "./ports.js";
 
@@ -98,6 +99,11 @@ export function createScheduleFirer(options: {
         return rows[0]?.ok ?? false;
       });
       if (!matter) return pause("wall_changed");
+    }
+
+    // A schedule made before the workspace asked for matters can't run until it names one.
+    if (!row.matter_id && (await asApp(pool, principal, matterRequired))) {
+      return pause("matter_required");
     }
 
     await runs.start(principal, {
