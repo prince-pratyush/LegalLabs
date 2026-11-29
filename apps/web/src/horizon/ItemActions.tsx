@@ -2,6 +2,8 @@ import { hasAccess } from "@legallabs/contracts";
 import { Button, Field, NativeSelect } from "@legallabs/ui";
 import { useEffect, useState } from "react";
 import { api, messageOf } from "../api.js";
+import { MatterPicker } from "../matters/MatterPicker.js";
+import { useMatterRequired } from "../matters/required.js";
 import { navigate, paths } from "../router.js";
 import { vaultApi } from "../vaults/api.js";
 import { horizonApi } from "./api.js";
@@ -25,6 +27,9 @@ export function ItemActions({ itemId, pollMs = POLL_MS }: { itemId: string; poll
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [matterId, setMatterId] = useState<string | null>(null);
+  const required = useMatterRequired();
+  const blocked = busy || (required && !matterId);
 
   useEffect(() => {
     vaultApi.list().then(
@@ -54,7 +59,7 @@ export function ItemActions({ itemId, pollMs = POLL_MS }: { itemId: string; poll
 
   const ask = () =>
     run(async () => {
-      const made = await horizonApi.ask(itemId);
+      const made = await horizonApi.ask(itemId, matterId);
       setNote("Reading the file…");
       await read(made.document_id, pollMs);
       navigate(paths.thread(made.thread_id));
@@ -62,17 +67,22 @@ export function ItemActions({ itemId, pollMs = POLL_MS }: { itemId: string; poll
 
   const draft = () =>
     run(async () => {
-      const made = await horizonApi.draftEmail(itemId);
+      const made = await horizonApi.draftEmail(itemId, matterId);
       navigate(`${paths.thread(made.thread_id)}?drafts=${encodeURIComponent(made.draft_id)}`);
     });
 
   return (
     <div className="grid gap-2">
+      <MatterPicker
+        value={matterId}
+        required={required}
+        onChange={(m) => setMatterId(m?.id ?? null)}
+      />
       <div className="flex flex-wrap items-end gap-2">
-        <Button size="sm" disabled={busy} onClick={() => void ask()}>
+        <Button size="sm" disabled={blocked} onClick={() => void ask()}>
           Ask about this
         </Button>
-        <Button size="sm" variant="secondary" disabled={busy} onClick={() => void draft()}>
+        <Button size="sm" variant="secondary" disabled={blocked} onClick={() => void draft()}>
           Draft email
         </Button>
         <Field label="Vault">
