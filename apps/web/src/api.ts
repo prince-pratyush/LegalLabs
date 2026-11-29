@@ -270,9 +270,10 @@ export const api = {
     (await call<{ documents: DocumentSummary[] }>(`${V1}/documents`)).documents,
   document: async (id: string) =>
     (await call<{ document: DocumentSummary }>(`${V1}/documents/${enc(id)}`)).document,
-  upload: async (file: File) => {
+  upload: async (file: File, matterId: string | null = null) => {
     const form = new FormData();
     form.set("file", file);
+    if (matterId) form.set("matter_id", matterId);
     const init = { method: "POST", body: form };
     return (await call<{ document: DocumentSummary }>(`${V1}/documents`, init)).document;
   },

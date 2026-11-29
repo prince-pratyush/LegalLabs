@@ -11,7 +11,10 @@ import {
   type Thread,
 } from "../api.js";
 import { PromptPicker } from "../library/PromptPicker.js";
-import { takeComposerPrefill } from "../library/prefill.js";
+import { takeComposerPrefill, takeComposerVault } from "../library/prefill.js";
+import { matterApi } from "../matters/api.js";
+import { MatterPicker } from "../matters/MatterPicker.js";
+import { useMatterRequired } from "../matters/required.js";
 import { documentStatus } from "../text.js";
 import { toBlocks } from "./compose.js";
 
@@ -33,6 +36,7 @@ export function ThreadComposer({
   blockedReason,
   onSend,
   onStop,
+  onMatter,
 }: {
   thread: Thread | null;
   options: ScopeOptions | null;
@@ -42,19 +46,57 @@ export function ThreadComposer({
   /** Resolves true once the question was accepted, so the draft can be cleared. */
   onSend: (input: AskInput) => Promise<boolean>;
   onStop: () => void;
+  /** Told which matter a new thread will be in, as it changes what can be searched. */
+  onMatter?: (matterId: string | null) => void;
 }) {
   // A prompt sent from the Library arrives in a new thread once, ready to edit and send.
   const [draft, setDraft] = useState(() => (thread ? "" : (takeComposerPrefill() ?? "")));
   const [mentions, setMentions] = useState<Mentionable[]>([]);
   const [uploads, setUploads] = useState<DocumentSummary[]>([]);
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
-  const [vaultIds, setVaultIds] = useState<string[]>(thread?.vault_ids ?? []);
+  // A vault sent from its page, which is only picked once the thread is in its matter.
+  const [handoff] = useState(() => (thread ? null : takeComposerVault()));
+  const [vaultIds, setVaultIds] = useState<string[]>(
+    thread?.vault_ids ?? (handoff && !handoff.matterId ? [handoff.vaultId] : []),
+  );
   const [sources, setSources] = useState<SourceSelection[]>(thread?.sources ?? []);
   const [model, setModel] = useState(AUTO);
   const [deep, setDeep] = useState(false);
   const [format, setFormat] = useState("");
   const [planning, setPlanning] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // An existing thread keeps its matter; only a new one can choose.
+  const [matter, setMatter] = useState<{ id: string; label: string } | null>(null);
+  const [picking, setPicking] = useState(false);
+  const required = useMatterRequired() && !thread;
+  const matterId = thread ? thread.matter_id : (matter?.id ?? null);
+
+  useEffect(() => {
+    if (!handoff?.matterId) return;
+    const unusable = "This vault's matter isn't one you can work in, so it can't be asked about.";
+    let live = true;
+    matterApi.list({ picker: true }).then(
+      (matters) => {
+        if (!live) return;
+        const found = matters.find((m) => m.id === handoff.matterId);
+        if (!found) {
+          setNotice(unusable);
+        } else if (!found.acknowledged) {
+          // Its notice is read and acknowledged in the picker, never skipped.
+          setPicking(true);
+          setNotice(`Choose ${found.display} above to ask about this vault.`);
+        } else {
+          setMatter({ id: found.id, label: found.display });
+          setVaultIds([handoff.vaultId]);
+          onMatter?.(found.id);
+        }
+      },
+      () => live && setNotice(unusable),
+    );
+    return () => {
+      live = false;
+    };
+  }, [handoff, onMatter]);
 
   // Files are read in the background, so their chips are refreshed until each settles.
   const pending = uploads.filter(reading).map((d) => d.id);
@@ -132,22 +174,42 @@ export function ThreadComposer({
   const mentioned = typeof content !== "string";
   const disabledReason = blockedReason
     ? blockedReason
-    : files.some((f) => f.status === "processing")
-      ? "Wait until your files have been read."
-      : ready.length + vaultIds.length + sources.length === 0 && !mentioned
-        ? "Attach a file, a vault or a source to ask about."
-        : undefined;
+    : required && !matter
+      ? "Choose a matter to ask in."
+      : files.some((f) => f.status === "processing")
+        ? "Wait until your files have been read."
+        : ready.length + vaultIds.length + sources.length === 0 && !mentioned
+          ? "Attach a file, a vault or a source to ask about."
+          : undefined;
 
   const attach = async (chosen: File[]) => {
     setNotice(null);
     for (const file of chosen) {
       try {
-        const added = await api.upload(file);
+        const added = await api.upload(file, matterId);
         setUploads((current) => [...current, added]);
       } catch (err) {
         setNotice(`${file.name}: ${messageOf(err)}`);
       }
     }
+  };
+
+  // A thread's files and vaults share its matter, so what was picked for another goes.
+  const chooseMatter = (id: string | null, label: string) => {
+    if (id === matterId) return;
+    // The vault the thread was started from comes back with its own matter.
+    const back = handoff?.matterId && id === handoff.matterId ? [handoff.vaultId] : [];
+    if (uploads.length || vaultIds.length) {
+      setNotice("The files and vaults picked before were removed: they may be in another matter.");
+    } else if (back.length) {
+      setNotice(null);
+    }
+    setUploads([]);
+    setMentions([]);
+    setVaultIds(back);
+    setSources([]);
+    setMatter(id ? { id, label } : null);
+    onMatter?.(id);
   };
 
   const remove = (attachment: Attachment) => {
@@ -162,6 +224,7 @@ export function ThreadComposer({
     const input: AskInput = {
       content,
       scope: { document_ids: ready, vault_ids: vaultIds, sources },
+      ...(!thread && matter ? { matter_id: matter.id } : {}),
       ...(model !== AUTO ? { model } : {}),
       // A file is made in one pass, so it never goes with a deep analysis.
       ...(format ? { output_format: format as FileFormat } : deep ? { deep_analysis: true } : {}),
@@ -176,6 +239,14 @@ export function ThreadComposer({
   return (
     <div className="grid gap-1">
       <AgentNudge text={draft} threadKey={thread?.id ?? "new"} />
+      {!thread && (required || picking) && (
+        <MatterPicker
+          value={matter?.id ?? null}
+          required={required}
+          empty="There are no matters you can work in."
+          onChange={(m) => chooseMatter(m?.id ?? null, m?.display ?? "")}
+        />
+      )}
       <Composer
         value={draft}
         onChange={setDraft}
@@ -183,8 +254,17 @@ export function ThreadComposer({
         onStop={onStop}
         streaming={streaming}
         {...(disabledReason ? { disabledReason } : {})}
-        workIn={thread?.matter_id ? { label: "This thread's matter" } : null}
-        onWorkIn={() => setNotice("Choosing a matter is coming soon.")}
+        workIn={
+          thread?.matter_id
+            ? { label: "This thread's matter" }
+            : matter
+              ? { label: matter.label }
+              : null
+        }
+        onWorkIn={() => {
+          if (thread) setNotice("A thread keeps its matter. Start a new thread to change it.");
+          else setPicking((open) => !open);
+        }}
         attachments={attachments}
         onRemove={remove}
         onAttachFiles={attach}

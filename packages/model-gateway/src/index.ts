@@ -1,4 +1,5 @@
-export { aiSdkProvider, gatewayOptionsFromEnv } from "./ai-sdk.js";
+export type { OwnProviders } from "./ai-sdk.js";
+export { aiSdkProvider, gatewayOptionsFromEnv, ownProviders } from "./ai-sdk.js";
 export type {
   Completion,
   Gateway,
@@ -9,6 +10,7 @@ export type {
   Message,
   ModelInfo,
   ModelProvider,
+  OwnModel,
   Routing,
   Usage,
   UsageRecord,

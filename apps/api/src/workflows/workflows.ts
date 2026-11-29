@@ -1,7 +1,10 @@
 import {
   type InputBlock,
   validateWorkflow,
+  type WorkflowAccess,
   WorkflowDefinition,
+  type WorkflowDetail,
+  type WorkflowSummary,
   type WorkflowValidation,
 } from "@legallabs/contracts";
 import {
@@ -10,6 +13,7 @@ import {
   type InputIssue,
   intakeForm,
   type RunInputs,
+  type WorkflowPorts,
 } from "@legallabs/workflows";
 import type pg from "pg";
 import type { z } from "zod";
@@ -17,38 +21,12 @@ import type { AgentRuns } from "../agent-runs/runs.js";
 import { type Client, type Principal, uaHash } from "../auth/auth.js";
 import { asApp, asWorker, RLS_REFUSED } from "../db.js";
 import type { Documents } from "../documents/documents.js";
+import { unconnectedParts } from "./ports.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type Access = "run" | "view" | "edit" | "full";
-
-export interface WorkflowSummary {
-  id: string;
-  title: string;
-  description: string | null;
-  practice_areas: string[];
-  tags: string[];
-  status: "draft" | "live";
-  catalogue: boolean;
-  catalogue_key: string | null;
-  category: string | null;
-  owner_id: string | null;
-  live_version_id: string | null;
-  draft_version_id: string | null;
-  my_access: Access;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface WorkflowDetail extends WorkflowSummary {
-  notes: string | null;
-  live_definition: WorkflowDefinition | null;
-  draft_definition: WorkflowDefinition | null;
-  live_version_no: number | null;
-  draft_version_no: number | null;
-  /** Of the draft when there is one, else of the live version. */
-  validation: WorkflowValidation | null;
-}
+export type Access = WorkflowAccess;
+export type { WorkflowDetail, WorkflowSummary };
 
 export interface EmbeddedFile {
   document_id: string;
@@ -68,6 +46,7 @@ export type WorkflowFailure =
   | "NO_DRAFT"
   | "NOT_LIVE"
   | "INPUT_INVALID"
+  | "MIXED_MATTERS"
   | "FILE_IN_USE"
   | "UNSUPPORTED_TYPE"
   | "FILE_TOO_LARGE";
@@ -154,6 +133,8 @@ export interface WorkflowsOptions {
   documents: Documents;
   /** Starts the run; left out, running answers NOT_LIVE so nothing half-starts. */
   agentRuns?: AgentRuns;
+  /** The overrides the run handlers were given, so a workflow that can't finish is flagged. */
+  ports?: Partial<WorkflowPorts>;
   /** Models a block may name for this person; left out, explicit models aren't checked. */
   allowedModels?: (principal: Principal) => readonly string[];
 }
@@ -188,6 +169,32 @@ export async function seedCatalogue(pool: pg.Pool, workspaceId: string): Promise
     );
     return rows[0]?.n ?? 0;
   });
+}
+
+/** Whether the inputs name a file in a matter other than the run's. */
+async function otherMatters(db: pg.PoolClient, request: RunRequest): Promise<boolean> {
+  const refs = Object.values(request.inputs)
+    .flat()
+    .flatMap((v) => (typeof v === "object" && v !== null && UUID.test(v.ref) ? [v] : []));
+  const of = (kind: string) => refs.filter((r) => r.kind === kind).map((r) => r.ref);
+  const { rowCount } = await db.query(
+    `select 1 from content.document d
+      where (d.id = any ($1::uuid[]) or d.vault_id = any ($2::uuid[])
+             or d.folder_id = any ($3::uuid[]))
+        and d.matter_id is not null
+        and d.matter_id is distinct from
+              case when $5::uuid is null then $4::uuid
+                   else (select t.matter_id from work.thread t where t.id = $5) end
+      limit 1`,
+    [
+      of("upload"),
+      of("vault"),
+      of("vault_folder"),
+      request.matter_id ?? null,
+      request.thread_id && UUID.test(request.thread_id) ? request.thread_id : null,
+    ],
+  );
+  return Boolean(rowCount);
 }
 
 /** Block ids whose file references name the document. */
@@ -225,13 +232,22 @@ type Row = {
   created_at: Date;
   updated_at: Date;
   notes: string | null;
+  /** Of the version that would run: live, else the draft the person may see. */
+  definition: unknown;
 };
 
 const COLUMNS = `w.id, w.title, w.description, w.practice_areas, w.tags, w.status, w.catalogue,
   w.catalogue_key, w.category, w.owner_id, w.live_version_id, w.draft_version_id,
-  work.workflow_level(w.id) my_access, w.created_at, w.updated_at, w.notes`;
+  work.workflow_level(w.id) my_access, w.created_at, w.updated_at, w.notes,
+  (select v.definition from work.workflow_version v
+    where v.id = coalesce(w.live_version_id, w.draft_version_id)) definition`;
 
-const summary = (r: Row): WorkflowSummary => ({
+const missing = (definition: unknown, ports: Partial<WorkflowPorts> | undefined) => {
+  const parsed = WorkflowDefinition.safeParse(definition);
+  return parsed.success ? unconnectedParts(parsed.data, ports) : [];
+};
+
+const summary = (r: Row, ports?: Partial<WorkflowPorts>): WorkflowSummary => ({
   id: r.id,
   title: r.title,
   description: r.description,
@@ -247,6 +263,7 @@ const summary = (r: Row): WorkflowSummary => ({
   my_access: r.my_access,
   created_at: r.created_at.toISOString(),
   updated_at: r.updated_at.toISOString(),
+  unconnected: missing(r.definition, ports),
 });
 
 const editable = (a: Access | null | undefined) => a === "edit" || a === "full";
@@ -306,7 +323,7 @@ export function createWorkflows(pool: pg.Pool, options: WorkflowsOptions): Workf
     // Runners never see a draft; the policy hides it and so does this.
     const draft = r.my_access === "run" ? null : await version(db, r.draft_version_id);
     return {
-      ...summary(r),
+      ...summary(r, options.ports),
       notes: r.notes,
       live_definition: live?.definition ?? null,
       draft_definition: draft?.definition ?? null,
@@ -396,7 +413,7 @@ export function createWorkflows(pool: pg.Pool, options: WorkflowsOptions): Workf
             limit 200`,
           [filter.catalogue ?? null, filter.owner ?? "all", filter.q ?? null],
         );
-        return rows.map(summary);
+        return rows.map((r) => summary(r, options.ports));
       });
     },
 
@@ -485,6 +502,25 @@ export function createWorkflows(pool: pg.Pool, options: WorkflowsOptions): Workf
       }
       const issues: InputIssue[] = checkInputs(definition, request.inputs);
       if (issues.length > 0) return fail("INPUT_INVALID", issues);
+      if (request.thread_id) {
+        const thread = await asApp(pool, principal, async (db) =>
+          UUID.test(request.thread_id as string)
+            ? (
+                await db.query<{ matter_id: string | null }>(
+                  "select matter_id from work.thread where id = $1",
+                  [request.thread_id],
+                )
+              ).rows[0]
+            : undefined,
+        );
+        if (!thread) return fail("NOT_FOUND");
+        if (request.matter_id && request.matter_id !== thread.matter_id) {
+          return fail("MIXED_MATTERS");
+        }
+      }
+      // Said now: otherwise the run would quietly leave another matter's files out.
+      const other = await asApp(pool, principal, (db) => otherMatters(db, request));
+      if (other) return fail("MIXED_MATTERS");
       const started = await options.agentRuns.start(principal, {
         kind: "workflow",
         subject_id: id,

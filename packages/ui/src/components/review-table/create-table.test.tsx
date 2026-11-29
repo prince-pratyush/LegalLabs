@@ -22,6 +22,14 @@ describe("CreateTablePanel", () => {
     expect(onCreate).toHaveBeenCalledWith({ source: { kind: "thread", thread_id: "t1" } });
   });
 
+  it("creates from a vault passed in", async () => {
+    const onCreate = vi.fn().mockResolvedValue(undefined);
+    render(<CreateTablePanel {...base} initialVaultId="v1" onCreate={onCreate} />);
+    await screen.findByText("Leave everything unticked to use the whole vault.");
+    await userEvent.click(screen.getByRole("button", { name: "Create table" }));
+    expect(onCreate).toHaveBeenCalledWith({ source: { kind: "vault", vault_id: "v1" } });
+  });
+
   it("refuses more than 50 uploads", async () => {
     const onCreate = vi.fn();
     render(<CreateTablePanel {...base} onCreate={onCreate} />);

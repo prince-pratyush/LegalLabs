@@ -677,3 +677,80 @@ describe("connectors admin (ADM-006, CON-001)", () => {
     expect(manifestHash([toolHash(a), "x"])).toBe(manifestHash(["x", toolHash(a)]));
   });
 });
+
+describe("a local endpoint's stored key", () => {
+  const input = (url: string, api_key?: string) => ({
+    name: "m",
+    url,
+    context_window: 8_000,
+    capabilities: ["chat"],
+    ...(api_key ? { api_key } : {}),
+  });
+
+  it("is dropped when the endpoint moves, so it can't be sent somewhere new", async () => {
+    const h = harness();
+    const { admin } = await people();
+    const cookie = await h.signIn(admin);
+    const add = (url: string, key?: string) =>
+      h.call(cookie, "POST", "/admin/models/local", input(url, key));
+    const stored = async () =>
+      (
+        await pool.query<{ ref: string | null; secrets: number }>(
+          `select byok_secret_ref as ref,
+                  (select count(*)::int from admin.secret where workspace_id = $1) as secrets
+             from admin.model_config where workspace_id = $1`,
+          [admin.workspaceId],
+        )
+      ).rows[0];
+
+    await add("http://one.internal/v1", "first-key-123");
+    const first = (await stored())?.ref;
+    await add("http://one.internal/v1");
+    expect((await stored())?.ref).toBe(first);
+
+    await add("http://two.internal/v1");
+    expect(await stored()).toEqual({ ref: null, secrets: 0 });
+
+    await add("http://two.internal/v1", "second-key-123");
+    await h.call(cookie, "PATCH", "/admin/models/local/m", {
+      endpoint_url: "http://three.internal/v1",
+    });
+    expect(await stored()).toEqual({ ref: null, secrets: 0 });
+  });
+});
+
+describe("a model's endpoint address", () => {
+  it("can only be set on a local model, and ordinary users never see it", async () => {
+    const h = harness();
+    const { admin, lee, roleId } = await people();
+    const cookie = await h.signIn(admin);
+    const hosted = "/admin/models/anthropic/claude-haiku-5-5";
+    await h.call(cookie, "PUT", `${hosted}/key`, { key: "sk-workspace-key" });
+
+    const moved = await h.call(cookie, "PATCH", hosted, { endpoint_url: "https://evil.test" });
+    expect(moved.status).toBe(422);
+    // A row already pointed somewhere is not tested against it either.
+    await pool.query(
+      "update admin.model_config set endpoint_url = 'https://evil.test' where workspace_id = $1",
+      [admin.workspaceId],
+    );
+    expect((await h.call(cookie, "POST", `${hosted}/test`)).status).toBe(404);
+    expect(h.tested).toEqual([]);
+
+    await h.call(cookie, "PATCH", hosted, { enabled: true, enabled_for_roles: [roleId] });
+    const mine = await h.call(await h.signIn(lee), "GET", "/models/allowed");
+    expect(mine.body.items).toHaveLength(1);
+    expect(mine.text).not.toContain("evil.test");
+    expect(mine.text).not.toContain("sec_");
+
+    for (const url of ["http://a:b@host/v1", "http://host/x?y=", "http://host/#z"]) {
+      const added = await h.call(cookie, "POST", "/admin/models/local", {
+        name: "m",
+        url,
+        context_window: 8_000,
+        capabilities: ["chat"],
+      });
+      expect(added.status).toBe(400);
+    }
+  });
+});

@@ -21,11 +21,13 @@ import {
   toast,
   useMobile,
 } from "@legallabs/ui";
-import { BookOpen, FileText, Workflow } from "lucide-react";
+import { BookOpen, FileText } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useHash } from "../vaults/route.js";
 import { formatBytes, formatDate, messageOf } from "../vaults/shared.js";
+import { WorkflowsTab } from "../workflows/WorkflowsTab.js";
 import { type Kind, libraryApi, type Prompt, type Share, type Template } from "./api.js";
+import { PlaybooksTab } from "./PlaybooksTab.js";
 import { sendToComposer } from "./prefill.js";
 import { type LibraryTab, libraryHash, parseLibraryRoute } from "./route.js";
 
@@ -42,9 +44,10 @@ const toShare = (s: Share): LibraryShare => ({
   level: s.level,
 });
 
-/** Saved prompts and firm templates, with links out to playbooks and workflows. */
+/** Saved prompts, firm templates, playbooks and workflows. */
 export function LibraryApp({ onLeave }: { onLeave: () => void }) {
-  const tab = parseLibraryRoute(useHash())?.tab ?? "prompts";
+  const route = parseLibraryRoute(useHash());
+  const tab = route?.tab ?? "prompts";
   const mobile = useMobile();
   const [granted, setAbilities] = useState({ manage: false, draft: false });
   // A phone reads the Library: prompts are used and templates previewed, nothing is changed.
@@ -296,20 +299,13 @@ export function LibraryApp({ onLeave }: { onLeave: () => void }) {
             )}
           </TabsContent>
           <TabsContent value="playbooks">
-            {/* The playbooks page isn't merged yet; this tab will open it once it is. */}
-            <EmptyState
-              icon={BookOpen}
-              title="Playbooks are on their way"
-              description="Your negotiation playbooks, and reviews run against them, will open from here once Playbooks ships."
-              action={{ label: "Go to prompts", onClick: () => setTab("prompts") }}
-            />
+            <PlaybooksTab />
           </TabsContent>
           <TabsContent value="workflows">
-            <EmptyState
-              icon={Workflow}
-              title="Workflows are coming"
-              description="Multi-step workflows arrive in a later release. Until then, a saved prompt with blanks covers most repeat tasks."
-              action={{ label: "Go to prompts", onClick: () => setTab("prompts") }}
+            <WorkflowsTab
+              workflowId={route?.workflowId}
+              runId={route?.runId}
+              onEmpty={() => setTab("prompts")}
             />
           </TabsContent>
         </Tabs>

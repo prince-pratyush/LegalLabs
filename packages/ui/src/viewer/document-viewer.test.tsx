@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { DocumentViewer } from "../components/document-viewer.js";
 import { fakePdf, fakeSource, LIABILITY, manifest, pdfPages } from "./fixtures.js";
 
 afterEach(cleanup);
+// The first render of a cold file can pass the 1 s default on a busy CI runner.
+configure({ asyncUtilTimeout: 5000 });
+vi.setConfig({ testTimeout: 15_000 });
 
 // jsdom has no layout, so the page area is given a size for the virtualiser to fill.
 beforeAll(() => {

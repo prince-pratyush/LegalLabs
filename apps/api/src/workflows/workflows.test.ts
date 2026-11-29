@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { createGateway } from "@legallabs/model-gateway";
 import { createLocalEngine } from "@legallabs/runs";
 import { CATALOGUE } from "@legallabs/workflows";
@@ -25,6 +25,8 @@ import {
   testPool,
   testThreads,
 } from "../test-db.js";
+import { newMatter } from "../test-model-policy.js";
+import { workflowFiles } from "./ports.js";
 import { createWorkflows, seedCatalogue } from "./workflows.js";
 
 const pool = testPool();
@@ -256,6 +258,46 @@ describe("the workflow builder", () => {
     );
   });
 
+  it("says which workflows can't finish because a part isn't connected here", async () => {
+    const h = harness();
+    const ana = await seedMember(pool);
+    const cookie = await h.signIn(ana);
+    const created = await h.call(cookie, "POST", "/workflows", {
+      title: "Questions",
+      definition: QA,
+    });
+    // A draft is judged too, before it is ever published.
+    expect(created.body.unconnected).toEqual([]);
+
+    const listed = await h.call(cookie, "GET", "/workflows");
+    const missing = (
+      list: { catalogue_key: string | null; unconnected: string[] }[],
+      key: string,
+    ) => list.find((w) => w.catalogue_key === key)?.unconnected;
+    expect(missing(listed.body.workflows, "timeline")).toEqual(["review_tables"]);
+    expect(missing(listed.body.workflows, "discovery_responses")).toEqual([
+      "drafting",
+      "review_tables",
+    ]);
+    expect(
+      listed.body.workflows.find((w: { id: string }) => w.id === created.body.id).unconnected,
+    ).toEqual([]);
+
+    const translate = listed.body.workflows.find(
+      (w: { catalogue_key: string }) => w.catalogue_key === "translate",
+    );
+    const one = await h.call(cookie, "GET", `/workflows/${translate.id}`);
+    expect(one.body.unconnected).toEqual(["drafting"]);
+
+    // An install that supplies the ports has nothing missing.
+    const connected = createWorkflows(pool, {
+      documents: testDocuments(pool),
+      ports: { drafts: scriptedDrafts().port, tables: scriptedTables().port },
+    });
+    const all = await connected.list({ sessionId: "", ...ana });
+    expect(all.every((w) => w.unconnected.length === 0)).toBe(true);
+  });
+
   it("refuses the 11th file on Translate's intake form", async () => {
     const h = harness();
     const ana = await seedMember(pool);
@@ -474,5 +516,76 @@ describe("embedded files", () => {
     }
     expect((await h.call(cookie, "DELETE", `/workflows/${one}/files/${docId}`)).status).toBe(204);
     expect((await h.call(cookie, "GET", `/workflows/${one}/files`)).body.files).toEqual([]);
+  });
+});
+
+describe("a matter's files in a workflow", () => {
+  it("run only under that matter, and are not read by another", async () => {
+    const who = await seedMember(pool);
+    const one = await newMatter(pool, who);
+    const two = await newMatter(pool, who);
+    const doc = async (matter: string | null) => {
+      const { rows } = await pool.query<{ id: string }>(
+        `insert into content.document (workspace_id, owner_id, name, mime, size, matter_id)
+         values ($1, $2, 'f', 'text/plain', 1, $3) returning id`,
+        [who.workspaceId, who.userId, matter],
+      );
+      const id = rows[0]?.id as string;
+      await pool.query(
+        `insert into content.document_version (workspace_id, document_id, sha256, created_by)
+         values ($1, $2, $3, $4)`,
+        [who.workspaceId, id, randomBytes(32), who.userId],
+      );
+      return id;
+    };
+    const theirs = await doc(one);
+    const free = await doc(null);
+    const read = async (matter_id: string | null, id: string) =>
+      (
+        await workflowFiles(pool).resolve(
+          {
+            owner_id: who.userId,
+            workspace_id: who.workspaceId,
+            matter_id,
+            thread_id: null,
+          } as never,
+          { kind: "upload", ref: id },
+        )
+      ).length;
+    expect(await read(one, theirs)).toBe(1);
+    expect(await read(two, theirs)).toBe(0);
+    expect(await read(null, theirs)).toBe(0);
+    expect(await read(two, free)).toBe(1);
+  });
+
+  it("cannot be carried into a thread of another matter by naming theirs", async () => {
+    const h = harness();
+    const who = await seedMember(pool);
+    const cookie = await h.signIn(who);
+    const one = await newMatter(pool, who);
+    const thread = async (matter: string | null) =>
+      (
+        await pool.query<{ id: string }>(
+          `insert into work.thread (workspace_id, owner_id, matter_id, title)
+           values ($1, $2, $3, 't') returning id`,
+          [who.workspaceId, who.userId, matter],
+        )
+      ).rows[0]?.id as string;
+    const listed = await h.call(cookie, "GET", "/workflows?filter[catalogue]=true");
+    const timeline = listed.body.workflows.find(
+      (w: { catalogue_key: string }) => w.catalogue_key === "timeline",
+    );
+    for (const elsewhere of [await thread(await newMatter(pool, who)), await thread(null)]) {
+      const refused = await h.call(cookie, "POST", `/workflows/${timeline.id}/run`, {
+        inputs: { Documents: [{ kind: "upload", ref: randomUUID() }] },
+        thread_id: elsewhere,
+        matter_id: one,
+      });
+      expect(refused.status).toBeGreaterThanOrEqual(400);
+      const { rowCount } = await pool.query("select 1 from work.run where thread_id = $1", [
+        elsewhere,
+      ]);
+      expect(rowCount).toBe(0);
+    }
   });
 });

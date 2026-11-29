@@ -51,6 +51,7 @@ export function TablesApp({ onLeave }: { onLeave: () => void }) {
         <ListPage
           threadId={route?.page === "list" ? route.threadId : null}
           templateId={route?.page === "list" ? (route.templateId ?? null) : null}
+          vaultId={route?.page === "list" ? (route.vaultId ?? null) : null}
           onLeave={onLeave}
         />
       )}
@@ -61,16 +62,20 @@ export function TablesApp({ onLeave }: { onLeave: () => void }) {
 function ListPage({
   threadId,
   templateId,
+  vaultId,
   onLeave,
 }: {
   threadId: string | null;
   templateId: string | null;
+  vaultId: string | null;
   onLeave: () => void;
 }) {
   const [tables, setTables] = useState<ReviewTable[] | null>(null);
   const [starredOnly, setStarredOnly] = useState(false);
   const mobile = useMobile();
-  const [creating, setCreating] = useState(threadId !== null || templateId !== null);
+  const [creating, setCreating] = useState(
+    threadId !== null || templateId !== null || vaultId !== null,
+  );
   const [templates, setTemplates] = useState<{ id: string; name: string }[]>([]);
   const [vaults, setVaults] = useState<{ id: string; name: string }[]>([]);
   const [threads, setThreads] = useState<{ id: string; title: string }[]>([]);
@@ -167,11 +172,12 @@ function ListPage({
           onCreate={create}
           onClose={() => {
             setCreating(false);
-            if (threadId || templateId) goTables({ page: "list", threadId: null });
+            if (threadId || templateId || vaultId) goTables({ page: "list", threadId: null });
           }}
           templates={templates}
           {...(threadId ? { initialThreadId: threadId } : {})}
           {...(templateId ? { initialTemplateId: templateId } : {})}
+          {...(vaultId ? { initialVaultId: vaultId } : {})}
         />
       )}
     </div>

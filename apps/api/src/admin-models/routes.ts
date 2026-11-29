@@ -25,6 +25,7 @@ const FAILURES: Record<ModelFailure | ConnectorFailure, { status: Status; messag
     message: "This deployment has no secret key configured, so keys can't be stored.",
   },
   INVALID_REGION: { status: 422, message: "A local model must be zero data retention." },
+  ENDPOINT_NOT_LOCAL: { status: 422, message: "Only a local model has an endpoint address." },
   INVALID_URL: { status: 422, message: "Use a public https address." },
   DUPLICATE_NAME: { status: 409, message: "A connector with that name already exists." },
   DISCOVERY_FAILED: { status: 422, message: "The server didn't return a tool list." },

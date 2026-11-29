@@ -1,18 +1,23 @@
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type GatewayCall, GatewayError } from "@legallabs/model-gateway";
+import { type GatewayCall, GatewayError, ownProviders } from "@legallabs/model-gateway";
 import pg from "pg";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { createLanguage } from "../addins/language.js";
 import { createApp } from "../app.js";
 import { createAuth } from "../auth/auth.js";
+import { asApp } from "../db.js";
 import { createDrafts } from "../drafts/drafts.js";
 import { classify } from "../intake/classify.js";
+import { modelsFor } from "../matters/model-policy.js";
 import { seedMember, testDocuments, testPool, testThreads } from "../test-db.js";
-import { countingProviders } from "../test-model-policy.js";
+import { countingProviders, denyProviders, newMatter } from "../test-model-policy.js";
 import { createWorkspaceGateway } from "./gateway.js";
+import { createSecretBox } from "./secrets.js";
 
 const pool = testPool();
 afterAll(() => pool.end());
@@ -292,5 +297,127 @@ describe("gateway construction", () => {
       .filter((path) => /\bcreateGateway\b/.test(readFileSync(path, "utf8")))
       .map((path) => relative(src, path));
     expect(builders).toEqual(["admin-models/gateway.ts"]);
+  });
+});
+
+/** An OpenAI-compatible endpoint on this machine that records what it was sent. */
+async function fakeEndpoint() {
+  const seen: { auth: string | undefined; body: string }[] = [];
+  const server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (chunk) => {
+      body += chunk;
+    });
+    req.on("end", () => {
+      seen.push({ auth: req.headers.authorization, body });
+      const message = { role: "assistant", content: "from the endpoint" };
+      res.setHeader("content-type", "application/json");
+      res.end(
+        JSON.stringify({
+          id: "1",
+          object: "chat.completion",
+          created: 0,
+          model: "m",
+          choices: [{ index: 0, message, finish_reason: "stop" }],
+          usage: { prompt_tokens: 3, completion_tokens: 3, total_tokens: 6 },
+        }),
+      );
+    });
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`,
+    seen,
+    close: () => server.close(),
+  };
+}
+
+describe("the workspace's own keys and endpoints", () => {
+  const box = createSecretBox(Buffer.alloc(32, 7).toString("base64"));
+
+  async function withSecrets(secrets = true) {
+    const s = await setup();
+    const counting = countingProviders(() => "install");
+    const keys: string[] = [];
+    const gateway = createWorkspaceGateway(pool, {
+      providers: counting.providers,
+      recordUsage: async () => {},
+      ...(secrets ? { secrets: box } : {}),
+      own: {
+        endpoint: ownProviders({}).endpoint,
+        keyed: (provider, key) =>
+          provider === "anthropic"
+            ? {
+                complete: async () => {
+                  keys.push(key);
+                  return { text: "theirs" };
+                },
+              }
+            : undefined,
+      },
+    });
+    const store = async (key: string) => {
+      const ref = box.newRef();
+      await pool.query(
+        "insert into admin.secret (id, workspace_id, ciphertext) values ($1, $2, $3)",
+        [ref, s.workspaceId, box.seal(key)],
+      );
+      return ref;
+    };
+    const keyed = async (key: string) =>
+      pool.query("update admin.model_config set byok_secret_ref = $2 where workspace_id = $1", [
+        s.workspaceId,
+        await store(key),
+      ]);
+    return { ...s, gateway, calls: counting.calls, keys, keyed };
+  }
+
+  it("bills a workspace's own key, never the install's", async () => {
+    const s = await withSecrets();
+    await s.model(HAIKU);
+    await s.keyed("workspace-key-1");
+
+    expect((await s.gateway.call(s.request())).output).toBe("theirs");
+    expect(s.keys).toEqual(["workspace-key-1"]);
+    expect(s.calls.anthropic).toBe(0);
+  });
+
+  it("refuses rather than use the install's key when the stored one can't be opened", async () => {
+    const s = await withSecrets(false);
+    await s.model(HAIKU);
+    await s.keyed("workspace-key-2");
+
+    await expect(s.gateway.call(s.request())).rejects.toMatchObject({ code: "ALL_MODELS_FAILED" });
+    expect(s.calls.anthropic).toBe(0);
+  });
+
+  it("calls a local endpoint with its key, and keeps a matter's policy over it", async () => {
+    const endpoint = await fakeEndpoint();
+    try {
+      const s = await withSecrets();
+      await s.model("local/org/model", { zdr: true, region: "local" });
+      await pool.query(
+        "update admin.model_config set endpoint_url = $2, context_window = 8000 where workspace_id = $1",
+        [s.workspaceId, endpoint.url],
+      );
+      await s.keyed("endpoint-key-123");
+
+      const result = await s.gateway.call(s.request());
+      expect(result.output).toBe("from the endpoint");
+      expect(result.model).toBe("local/org/model");
+      expect(endpoint.seen[0]?.auth).toBe("Bearer endpoint-key-123");
+      expect(JSON.parse(endpoint.seen[0]?.body ?? "{}").model).toBe("org/model");
+
+      const matter = await newMatter(pool, s);
+      await denyProviders(pool, matter, "local");
+      const models = await asApp(pool, s, (db) => modelsFor(db, s.gateway, { matters: [matter] }));
+      expect(models.exclude).toContain("local/org/model");
+      await expect(
+        s.gateway.call({ ...s.request(), exclude: models.exclude }),
+      ).rejects.toMatchObject({ code: "NO_ALLOWED_MODEL" });
+      expect(endpoint.seen).toHaveLength(1);
+    } finally {
+      endpoint.close();
+    }
   });
 });

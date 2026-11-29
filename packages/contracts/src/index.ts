@@ -290,6 +290,7 @@ export {
   Text,
   Usage,
 } from "./playbook.js";
+export type { AdminAuditEvent } from "./public-api.js";
 export * as PublicApi from "./public-api.js";
 export { RetrievalScope } from "./retrieval.js";
 export * from "./review-table.js";
@@ -451,8 +452,14 @@ export {
   type ValidateOptions,
   validateWorkflow,
   WORKFLOW_LIMITS,
+  type WorkflowAccess,
   WorkflowDefinition,
+  type WorkflowDetail,
+  type WorkflowIntake,
   type WorkflowIssue,
+  type WorkflowPart,
+  type WorkflowRunStarted,
+  type WorkflowSummary,
   type WorkflowValidation,
 } from "./workflow.js";
 export {
