@@ -28,6 +28,7 @@ import { mayTake } from "../documents/copy.js";
 import type { Documents } from "../documents/documents.js";
 import { CopyRefused } from "../drafts/drafts.js";
 import { modelsFor } from "../matters/model-policy.js";
+import { matterRequired } from "../matters/required.js";
 import { noPersonalisation, type Personalisation } from "../memory/port.js";
 import { type Notifier, noNotifier } from "../notifications/notify.js";
 import { DOCX, type VersionMeta, versionMeta } from "../reviews/source.js";
@@ -448,14 +449,6 @@ async function permitted(db: Db): Promise<boolean> {
 }
 
 // The workspace can insist every new thread names a matter.
-async function matterRequired(db: Db): Promise<boolean> {
-  const { rows } = await db.query<{ required: boolean }>(
-    `select coalesce((select require_for_queries from core.matter_options
-                       where workspace_id = core.current_workspace_id()), false) required`,
-  );
-  return rows[0]?.required === true;
-}
-
 /** Newest version of each document the caller can read; missing ids are left out. */
 async function latestVersions(db: Db, ids: readonly string[]): Promise<DocumentRow[]> {
   if (ids.length === 0) return [];
