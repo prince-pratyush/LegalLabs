@@ -23,7 +23,7 @@ describe("compose.yaml", () => {
     }
   });
 
-  it.each(["proxy", "api", "worker", "bootstrap", "admin", "objectstore", "docproc"])(
+  it.each(["proxy", "api", "worker", "bootstrap", "admin", "ops", "objectstore", "docproc"])(
     "gives %s no Linux capabilities it does not need (F-112)",
     (name) => {
       expect(block(name)).toContain("cap_drop: *all");

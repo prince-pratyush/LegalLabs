@@ -94,3 +94,15 @@ export async function assertSafeDeployment(
     throw new Error(`refusing to start:\n  - ${problems.join("\n  - ")}`);
   }
 }
+
+/** A restore that failed part-way leaves its mark; serving then could show what was deleted. */
+export async function assertNoIncompleteRestore(db: pg.Pool): Promise<void> {
+  const { rows } = await db.query<{ mark: string | null }>(
+    "select current_setting('legallabs.restore', true) as mark",
+  );
+  if (rows[0]?.mark === "incomplete") {
+    throw new Error(
+      "refusing to start: a restore did not finish. Run it again, or see docs/deploy/backup.md",
+    );
+  }
+}

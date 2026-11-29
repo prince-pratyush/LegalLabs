@@ -36,7 +36,7 @@ import { createCommandCenter } from "./command-center/service.js";
 import { assertRestrictedRole } from "./database-role.js";
 import { asWorker } from "./db.js";
 import { publicBuckets } from "./deploy/buckets.js";
-import { assertSafeDeployment } from "./deploy/posture.js";
+import { assertNoIncompleteRestore, assertSafeDeployment } from "./deploy/posture.js";
 import { createDocuments } from "./documents/documents.js";
 import { createViewer } from "./documents/viewer.js";
 import { createIngestWorker } from "./documents/worker.js";
@@ -105,6 +105,7 @@ pool.on("error", (err) => console.error(`database connection lost: ${err.message
 
 try {
   await assertRestrictedRole(pool);
+  await assertNoIncompleteRestore(pool);
 } catch (err) {
   console.error(err instanceof Error ? err.message : String(err));
   process.exit(1);
