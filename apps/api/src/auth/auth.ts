@@ -3,8 +3,17 @@ import type pg from "pg";
 import { asApp, type Identity } from "../db.js";
 import { verifyPassword } from "./password.js";
 
-// Short enough that a 12 h idle limit holds without tracking activity.
+/** How long a sign-in lasts however much it is used. */
 export const SESSION_SECONDS = 12 * 60 * 60;
+/** How long it lasts unused, unless the install says otherwise. */
+export const IDLE_MINUTES = 60;
+
+/** `LEGALLABS_SESSION_IDLE_MINUTES`, kept between five minutes and the sign-in's whole life. */
+export function idleMinutes(value: string | undefined): number {
+  const set = Number(value);
+  if (!Number.isInteger(set) || set <= 0) return IDLE_MINUTES;
+  return Math.min(Math.max(set, 5), SESSION_SECONDS / 60);
+}
 
 export interface LoginAttempt {
   workspace: string;
@@ -25,6 +34,8 @@ export interface Principal {
   mfaAt?: Date | null;
   /** A guest of an external Space: let in to /api/v1/guest only, whatever else they ask for. */
   guest?: boolean;
+  /** The token is over an hour old and is due to be swapped. */
+  stale?: boolean;
   /** Set for the Word pane or a phone, so its work is counted there. */
   via?: "word" | "outlook" | "mobile";
 }
@@ -35,7 +46,11 @@ export interface Auth {
     client: Client,
   ): Promise<{ token: string; principal: Principal } | null>;
   /** Checks the database every time, so revocation and suspension apply at once. */
-  resolve(token: string): Promise<Principal | null>;
+  resolve(token: string, options?: { passive?: boolean }): Promise<Principal | null>;
+  /** A new token for a session due one; null when it keeps the one it has. */
+  rotate(token: string): Promise<string | null>;
+  /** Keeps this session's token for good, as when an add-in pane is given it. */
+  pin(token: string): Promise<void>;
   logout(token: string, client: Client): Promise<void>;
 }
 
@@ -46,19 +61,22 @@ const sha256 = (text: string) => createHash("sha256").update(text).digest();
 export const uaHash = (client: Client) =>
   client.userAgent === null ? null : sha256(client.userAgent).toString("hex");
 
-export function createAuth(pool: pg.Pool): Auth {
-  const resolve: Auth["resolve"] = async (token) => {
+export function createAuth(pool: pg.Pool, options: { idleMinutes?: number } = {}): Auth {
+  const idle = options.idleMinutes ?? IDLE_MINUTES;
+  const resolve: Auth["resolve"] = async (token, { passive = false } = {}) => {
     const row = await asApp(pool, NOBODY, async (db) => {
       const { rows } = await db.query<{
         session_id: string;
         user_id: string;
         workspace_id: string;
         mfa_at: Date | null;
+        stale: boolean;
         guest: boolean | null;
       }>(
-        `select session_id, user_id, workspace_id, mfa_at, core.guest_live(user_id) as guest
-           from core.resolve_session($1)`,
-        [sha256(token)],
+        `select session_id, user_id, workspace_id, mfa_at, stale,
+                core.guest_live(user_id) as guest
+           from core.resolve_session($1, make_interval(mins => $2), $3)`,
+        [sha256(token), idle, !passive],
       );
       return rows[0];
     });
@@ -69,12 +87,29 @@ export function createAuth(pool: pg.Pool): Auth {
           workspaceId: row.workspace_id,
           mfaAt: row.mfa_at,
           ...(row.guest ? { guest: true } : {}),
+          ...(row.stale ? { stale: true } : {}),
         }
       : null;
   };
 
   return {
     resolve,
+
+    async rotate(token) {
+      const next = randomBytes(32).toString("base64url");
+      const moved = await asApp(pool, NOBODY, async (db) => {
+        const { rows } = await db.query<{ ok: boolean }>("select core.rotate_session($1, $2) ok", [
+          sha256(token),
+          sha256(next),
+        ]);
+        return rows[0]?.ok === true;
+      });
+      return moved ? next : null;
+    },
+
+    async pin(token) {
+      await asApp(pool, NOBODY, (db) => db.query("select core.pin_session($1)", [sha256(token)]));
+    },
 
     async logout(token, client) {
       const principal = await resolve(token);

@@ -69,7 +69,12 @@ import type { Outlook } from "./outlook/outlook.js";
 import { playbookHttp } from "./playbooks/http.js";
 import type { Playbooks } from "./playbooks/playbooks.js";
 import { publicApiRoutes, tokenGate, tokenLimiter } from "./public-api/routes.js";
-import { type Caller, looksLikeToken, type PublicApiService } from "./public-api/service.js";
+import {
+  type Caller,
+  ipAllowed,
+  looksLikeToken,
+  type PublicApiService,
+} from "./public-api/service.js";
 import { retentionRoutes } from "./retention/routes.js";
 import type { Retention } from "./retention/service.js";
 import { reviewHttp } from "./reviews/http.js";
@@ -227,6 +232,8 @@ export interface AppOptions {
   ready?: () => Promise<unknown>;
   /** The socket address only: forwarded headers can be forged by the caller. */
   clientIp: (c: Context) => string | null;
+  /** CIDR blocks that may reach this install; empty means any. */
+  allowedIps?: string[];
   now?: () => number;
   /** The built web app, served on the same origin so the session cookie needs no CORS. */
   webRoot?: string;
@@ -291,6 +298,7 @@ export function createApp({
   sso,
   publicApi,
   clientIp,
+  allowedIps = [],
   now = Date.now,
   ready,
   webRoot,
@@ -334,6 +342,38 @@ export function createApp({
     }
     await next();
   });
+
+  // SEC-044: with a list set, only those addresses are answered, signed in or not. Health checks
+  // and signed webhooks come from elsewhere and have their own protection.
+  if (allowedIps.length) {
+    app.use(async (c, next) => {
+      const path = c.req.path;
+      if (
+        path !== "/healthz" &&
+        !path.startsWith("/hooks/") &&
+        !ipAllowed(clientIp(c), allowedIps)
+      ) {
+        return c.json({ code: "IP_NOT_ALLOWED", message: "This network isn't allowed." }, 403);
+      }
+      await next();
+    });
+  }
+
+  // A browser's cookie is swapped hourly. A pane's bearer token is left as it is.
+  const refresh = async (c: Context, principal: Principal) => {
+    const cookie = getCookie(c, COOKIE, COOKIE_PREFIX);
+    if (!principal.stale || !cookie || cookie !== tokenOf(c)) return;
+    const next = await auth.rotate(cookie);
+    if (!next) return;
+    setCookie(c, COOKIE, next, {
+      prefix: COOKIE_PREFIX,
+      httpOnly: true,
+      secure: true,
+      sameSite: "Lax",
+      path: "/",
+      maxAge: SESSION_SECONDS,
+    });
+  };
 
   // For the container health check and the proxy: no session, no detail.
   app.get("/healthz", async (c) => {
@@ -410,6 +450,7 @@ export function createApp({
     const token = tokenOf(c);
     const principal = token ? await auth.resolve(token) : null;
     if (!principal) return c.json({ error: "unauthenticated" }, 401);
+    await refresh(c, principal);
     return c.json({
       user_id: principal.userId,
       workspace_id: principal.workspaceId,
@@ -469,7 +510,11 @@ export function createApp({
       c.set("principal", result.caller.principal);
       c.set("caller", result.caller);
     } else {
-      const principal = token ? await auth.resolve(token) : null;
+      // An open tab polls and reconnects on its own; none of that is the person using it.
+      const passive =
+        c.req.method === "GET" &&
+        (c.req.path.startsWith("/api/v1/notifications") || /\/(events|sync)$/.test(c.req.path));
+      const principal = token ? await auth.resolve(token, { passive }) : null;
       if (!principal) return c.json({ code: "UNAUTHENTICATED", message: "Sign in first." }, 401);
       // A guest is let into /api/v1/guest and nothing else: one rule here, not one per route.
       if (principal.guest && !c.req.path.startsWith("/api/v1/guest/")) {
@@ -482,6 +527,9 @@ export function createApp({
     }
     await next();
     c.header("Cache-Control", "no-store");
+    // Swapped as the answer leaves, so a slow request doesn't strand the browser's other ones.
+    const signedIn = c.get("principal") as Principal | undefined;
+    if (signedIn) await refresh(c, signedIn);
   });
   // Right after sign-in, so a token never reaches a route the published spec doesn't list.
   if (publicApi) app.use("/api/v1/*", tokenGate(publicApi, clientOf, apiLimiter));

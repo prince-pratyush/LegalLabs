@@ -24,13 +24,13 @@ import { createContextPort } from "./agents/context.js";
 import { createNudges } from "./agents/nudges.js";
 import { createApp } from "./app.js";
 import { createAnchorJob } from "./audit/anchor-job.js";
-import { createAuth } from "./auth/auth.js";
+import { createAuth, idleMinutes } from "./auth/auth.js";
 import { mfaFromEnv, mfaStartupCheck } from "./auth/mfa/config.js";
 import { createSsoAdmin } from "./auth/oidc/admin.js";
 import { createOidcProviders } from "./auth/oidc/providers.js";
 import { createOidc } from "./auth/oidc/service.js";
 import { createCi } from "./ci/ci.js";
-import { createClientIp, trustedProxiesFromEnv } from "./client-ip.js";
+import { allowedIpsFromEnv, createClientIp, trustedProxiesFromEnv } from "./client-ip.js";
 import { createAnalyticsJob } from "./command-center/job.js";
 import { createCommandCenter } from "./command-center/service.js";
 import { assertRestrictedRole } from "./database-role.js";
@@ -186,7 +186,11 @@ anchorJob.start();
 // it also removes expired event exports.
 const analyticsJob = createAnalyticsJob(pool, { store, log: (line) => console.log(line) });
 analyticsJob.start();
-const notifications = createNotifications(pool);
+const allowedIps = allowedIpsFromEnv(process.env);
+if (allowedIps.length) console.log(`answering only these addresses: ${allowedIps.join(", ")}`);
+// Signed-in sessions end after this long unused; open streams end with them.
+const sessionIdle = idleMinutes(process.env.LEGALLABS_SESSION_IDLE_MINUTES);
+const notifications = createNotifications(pool, { idleMinutes: sessionIdle });
 const notifier = notifications.notifier;
 // The policy-driven sweep (ADM-004): bins what a retention policy has expired, empties the bin
 // after 30 days, deletes the stored files and warns owners. It also carries out a vault's own
@@ -463,7 +467,7 @@ const app = createApp({
   agents,
   agentSharing: createAgentSharing(pool),
   agentNudges: createNudges(pool),
-  auth: createAuth(pool),
+  auth: createAuth(pool, { idleMinutes: sessionIdle }),
   ...mfaOption,
   oidc: createOidc(pool, {
     ...(mfaOption.mfa ? { secondFactor: mfaOption.mfa.secondStep } : {}),
@@ -532,6 +536,7 @@ const app = createApp({
     vaults: vaultService,
     eml: Boolean(process.env.DOCPROC_URL),
   }),
+  allowedIps,
   // The socket address, or the client behind a proxy the deployer listed in
   // LEGALLABS_TRUSTED_PROXIES (comma-separated addresses or CIDR blocks of the ingress).
   clientIp: createClientIp(

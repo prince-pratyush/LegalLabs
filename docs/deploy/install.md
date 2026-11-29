@@ -162,6 +162,13 @@ Read the reason with `docker compose logs api`.
 
 ### Optional, in `app.env` (API and worker)
 
+Who may sign in. These are read from `app.env` only: in `.env` they have no effect.
+
+| Name                             | What it is                                                                         |
+| -------------------------------- | ---------------------------------------------------------------------------------- |
+| `LEGALLABS_SESSION_IDLE_MINUTES` | Sign-out after this long unused (60). Every sign-in also ends after 12 hours.      |
+| `LEGALLABS_ALLOWED_IPS`          | Addresses or CIDR blocks that may reach the app, comma separated. Empty means any. |
+
 Keys and models of your own: under Models, an administrator can give a model the workspace's own
 API key, or add an OpenAI-compatible endpoint (for example vLLM) with its address ending before
 `/chat/completions`, then enable it for roles. A model with its own key is billed to that key only.
