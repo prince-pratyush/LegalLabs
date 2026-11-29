@@ -33,9 +33,14 @@ await assertNoIncompleteRestore(pool);
 // The worker reads the same settings and the same files, so it holds to the same bar (SEC-002).
 await assertSafeDeployment(process.env, pool, () => publicBuckets(process.env));
 
+// Without it, stored model keys and connector tokens can't be opened.
+const secrets = process.env.LEGALLABS_SECRETS_KEY
+  ? createSecretBox(process.env.LEGALLABS_SECRETS_KEY)
+  : undefined;
 // Workflow steps call models and search documents from this process, as the run's owner.
 const gateway = createWorkspaceGateway(pool, {
   ...gatewayOptionsFromEnv(process.env),
+  ...(secrets ? { secrets } : {}),
   recordUsage: async () => {},
 });
 const documents = createDocuments(pool, {
@@ -51,9 +56,7 @@ const agents = createAgents(pool, {
 });
 // Without the secrets key, connectors that need a token are refused.
 const connectors = createAdminConnectors(pool, {
-  ...(process.env.LEGALLABS_SECRETS_KEY
-    ? { secrets: createSecretBox(process.env.LEGALLABS_SECRETS_KEY) }
-    : {}),
+  ...(secrets ? { secrets } : {}),
   discovery: httpDiscovery,
 });
 const handlers = agentRunHandlers(pool, { gateway, agents, documents, connectors });

@@ -86,6 +86,11 @@ export async function modelsFor(
   const hidden =
     new Set(rows.flatMap((r) => (r.ref ? [r.ref] : []))).size < named ||
     rows.some((r) => r.matter_id !== null && !r.seen);
+  // The workspace's own endpoints and keyed models can be used too, so a policy covers them.
+  const { rows: own } = await db.query<{ id: string }>(
+    `select provider || '/' || model as id from admin.model_config
+      where provider = 'local' or byok_secret_ref is not null`,
+  );
   const permits = (id: string) => {
     const [provider = "", ...name] = id.split("/");
     return (
@@ -98,11 +103,13 @@ export async function modelsFor(
       )
     );
   };
-  const ids = (task: TaskClass) => gateway.models(task).map((m) => m.id);
+  const ids = (task: TaskClass) => [
+    ...new Set([...gateway.models(task).map((m) => m.id), ...own.map((m) => m.id)]),
+  ];
   const left = (task: TaskClass) => ids(task).filter(permits);
   return {
     exclude: [...new Set(TASKS.flatMap(ids))].filter((id) => !permits(id)),
-    // An install with no model at all is reported by the call itself, as unavailable.
+    // No model at all is reported by the call itself, as unavailable.
     allows: (task) => ids(task).length === 0 || left(task).length > 0,
     left,
     permits,

@@ -224,8 +224,13 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
       ]).finally(() => process.exit(0)),
   );
 }
+// Without LEGALLABS_SECRETS_KEY keys and tokens can't be stored, so those calls answer 503.
+const secrets = process.env.LEGALLABS_SECRETS_KEY
+  ? createSecretBox(process.env.LEGALLABS_SECRETS_KEY)
+  : undefined;
 const gateway = createWorkspaceGateway(pool, {
   ...gatewayOptionsFromEnv(process.env),
+  ...(secrets ? { secrets } : {}),
   // A no-op: usage goes on the answer's message row, so it is saved or rolled back with it.
   recordUsage: async () => {},
 });
@@ -256,10 +261,6 @@ const memory = createMemoryModule(pool, {
   // PDF, Word and text samples, read the same way uploaded files are.
   read: createIngest(process.env.DOCPROC_URL ? { docprocUrl: process.env.DOCPROC_URL } : {}),
 });
-// Without LEGALLABS_SECRETS_KEY keys and tokens can't be stored, so those calls answer 503.
-const secrets = process.env.LEGALLABS_SECRETS_KEY
-  ? createSecretBox(process.env.LEGALLABS_SECRETS_KEY)
-  : undefined;
 const vaultService = createVaults(pool, { documents, store, notifier });
 // Drive and SharePoint sync into vaults (CON-002), run by its own scheduler.
 const syncModule = createSyncModule(pool, {

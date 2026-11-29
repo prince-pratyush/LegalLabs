@@ -9,6 +9,7 @@ import { audit } from "../auth/audit.js";
 import type { Client, Principal } from "../auth/auth.js";
 import { asApp, asWorker } from "../db.js";
 import type { Caller } from "./allowlist.js";
+import { endpointFetch } from "./endpoint-fetch.js";
 import { type SecretBox, scrub } from "./secrets.js";
 import { DEFAULT_POLICY, registryDefaults, usableModels, withDefaults } from "./settings.js";
 
@@ -23,7 +24,7 @@ export type EndpointTester = (
 
 export const httpEndpointTester: EndpointTester = async ({ url, model }, key) => {
   try {
-    const res = await fetch(`${url.replace(/\/+$/, "")}/chat/completions`, {
+    const res = await endpointFetch(`${url.replace(/\/+$/, "")}/chat/completions`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -144,6 +145,9 @@ export function createAdminModels(
     );
   };
 
+  const deleteSecret = (db: pg.PoolClient, p: Principal, ref: string) =>
+    db.query("delete from admin.secret where id = $1 and workspace_id = $2", [ref, p.workspaceId]);
+
   const one = async (db: pg.PoolClient, p: Principal, provider: string, model: string) =>
     (
       await db.query<Row>(
@@ -172,7 +176,14 @@ export function createAdminModels(
         if (!known(provider, model, await one(db, p, provider, model)))
           return { ok: false, reason: "NOT_FOUND" } as const;
         await ensure(db, p, provider, model);
-        const sets: string[] = [];
+        const before = await one(db, p, provider, model);
+        // A stored key goes only where it was entered for: a new address needs it again.
+        const moved =
+          provider === "local" &&
+          patch.endpoint_url !== undefined &&
+          patch.endpoint_url !== before?.endpoint_url;
+        const dropped = moved ? (before?.byok_secret_ref ?? null) : null;
+        const sets: string[] = dropped ? ["byok_secret_ref = null"] : [];
         const args: unknown[] = [p.workspaceId, provider, model];
         for (const [col, value] of Object.entries(patch)) {
           if (value === undefined) continue;
@@ -192,6 +203,7 @@ export function createAdminModels(
             throw err;
           }
         }
+        if (dropped) await deleteSecret(db, p, dropped);
         await audit(db, p, client, "models.config_changed", "model", `${provider}/${model}`, {
           fields: Object.keys(patch),
         });
@@ -261,15 +273,21 @@ export function createAdminModels(
             [ref, p.workspaceId, secrets.seal(input.api_key)],
           );
         }
+        const before = await one(db, p, "local", input.name);
         // A local endpoint is region "local" and ZDR by definition.
         await db.query(
           `insert into admin.model_config
              (workspace_id, provider, model, enabled, endpoint_url, region, zdr, capabilities, context_window, byok_secret_ref)
            values ($1, 'local', $2, false, $3, 'local', true, $4, $5, $6)
            on conflict (workspace_id, provider, model) do update set endpoint_url = $3,
-             capabilities = $4, context_window = $5, byok_secret_ref = coalesce($6, admin.model_config.byok_secret_ref), updated_at = now()`,
+             capabilities = $4, context_window = $5, updated_at = now(),
+             byok_secret_ref = case when admin.model_config.endpoint_url = $3
+               then coalesce($6, admin.model_config.byok_secret_ref) else $6 end`,
           [p.workspaceId, input.name, input.url, input.capabilities, input.context_window, ref],
         );
+        const kept = (await one(db, p, "local", input.name))?.byok_secret_ref;
+        const old = before?.byok_secret_ref;
+        if (old && old !== kept) await deleteSecret(db, p, old);
         await audit(db, p, client, "models.local_added", "model", `local/${input.name}`, {});
         return {
           ok: true,

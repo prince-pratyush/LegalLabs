@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   createGateway,
   GatewayError,
   type GatewayOptions,
   type ModelProvider,
+  type OwnModel,
   type UsageRecord,
 } from "./index.js";
 
@@ -538,5 +539,92 @@ describe("the workspace's model settings", () => {
       "anthropic/claude-haiku-5-5",
     ]);
     expect(gateway.models("synthesize")).toHaveLength(2);
+  });
+});
+
+describe("a workspace's own keys and endpoints", () => {
+  const HAIKU = "anthropic/claude-haiku-5-5";
+  const withOwn = (
+    own: OwnModel[],
+    providers: GatewayOptions["providers"] = { anthropic: answering("install key") },
+    permits: (id: string) => boolean = () => true,
+  ) =>
+    createGateway({
+      providers,
+      recordUsage: async () => {},
+      workspacePolicy: async () => ({ permits, own: () => own }),
+    });
+
+  it("calls with the workspace's key instead of the install's", async () => {
+    const gateway = withOwn([{ id: HAIKU, open: async () => answering("workspace key") }]);
+
+    expect((await gateway.call(request)).output).toBe("workspace key");
+  });
+
+  it("reaches a provider the install has no key for", async () => {
+    const gateway = withOwn([{ id: HAIKU, open: async () => answering("workspace key") }], {});
+
+    expect((await gateway.call(request)).output).toBe("workspace key");
+    expect((await gateway.allowedModels("synthesize", request.routing)).map((m) => m.id)).toEqual([
+      HAIKU,
+    ]);
+  });
+
+  it("never falls back to the install's key when the workspace's can't be opened", async () => {
+    const install = vi.fn(async () => ({ text: "install key" }));
+    const gateway = withOwn(
+      [
+        {
+          id: HAIKU,
+          open: async () => {
+            throw new Error("no key");
+          },
+        },
+      ],
+      { anthropic: { complete: install } },
+    );
+
+    await expect(gateway.call(request)).rejects.toMatchObject({ code: "ALL_MODELS_FAILED" });
+    expect(install).not.toHaveBeenCalled();
+  });
+
+  it("adds the workspace's endpoint, first only for the work it is the default for", async () => {
+    const endpoint = (first: boolean): OwnModel => ({
+      id: "local/org/model",
+      extra: { context_window: 8_000, first },
+      open: async () => ({ complete: async ({ model }) => ({ text: model }) }),
+    });
+
+    expect((await withOwn([endpoint(false)]).call(request)).output).toBe("install key");
+    expect((await withOwn([endpoint(true)]).call(request)).output).toBe("org/model");
+    expect((await withOwn([endpoint(false)], {}).call(request)).cost_usd).toBe(0);
+  });
+
+  it("holds an endpoint to the workspace's permits and the caller's exclusions", async () => {
+    const own: OwnModel[] = [
+      {
+        id: "local/m",
+        extra: { context_window: 8_000, first: true },
+        open: async () => answering("endpoint"),
+      },
+    ];
+
+    const refused = withOwn(own, undefined, (id) => id !== "local/m");
+    expect((await refused.call(request)).output).toBe("install key");
+    const excluded = withOwn(own).call({ ...request, exclude: ["local/m"] });
+    expect((await excluded).output).toBe("install key");
+  });
+
+  it("skips an endpoint whose window the prompt clearly overflows", async () => {
+    const gateway = withOwn([
+      {
+        id: "local/small",
+        extra: { context_window: 200, first: true },
+        open: async () => answering("would be cut short"),
+      },
+    ]);
+    const long = { ...request, messages: [{ role: "user" as const, content: "x ".repeat(2_000) }] };
+
+    expect((await gateway.call(long)).output).toBe("install key");
   });
 });
