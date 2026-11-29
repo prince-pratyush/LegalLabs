@@ -1,4 +1,5 @@
 import {
+  BUILTIN_TEMPLATES,
   type ColumnDef,
   type CreateTableBody,
   columnKeys,
@@ -18,7 +19,7 @@ import {
 } from "@legallabs/contracts";
 import type pg from "pg";
 import type { Client, Principal } from "../auth/auth.js";
-import { asApp } from "../db.js";
+import { asApp, asWorker } from "../db.js";
 import type { Notifier } from "../notifications/notify.js";
 import { audit } from "./audit.js";
 import type { Cells } from "./cells.js";
@@ -46,7 +47,7 @@ interface TemplateRow {
   version: number;
   parent_id: string | null;
   builtin: boolean;
-  owner_id: string;
+  owner_id: string | null;
   approved_by: string | null;
   rejected_note: string | null;
   my_access: "owner" | "edit" | "use";
@@ -54,7 +55,9 @@ interface TemplateRow {
   updated_at: Date;
 }
 
+// A built-in is used or copied, never changed, whoever is looking.
 const SELECT = `select t.*, case when t.owner_id = core.current_user_id() then 'owner'
+                                 when t.builtin then 'use'
                                  when core.has_access('template', t.id, 'edit')
                                    or (core.has_permission('library.manage')
                                        and t.status in ('pending_approval', 'published'))
@@ -120,6 +123,19 @@ export function createTemplates(pool: pg.Pool, deps: TemplateDeps) {
     if (!UUID.test(id)) return null;
     const { rows } = await db.query<TemplateRow>(`${SELECT} and t.id = $1`, [id]);
     return rows[0] ?? null;
+  }
+
+  // Seeded on first use, and again after a restart so an upgrade's changes arrive.
+  const seeded = new Set<string>();
+  async function ensureBuiltins(workspaceId: string) {
+    if (seeded.has(workspaceId)) return;
+    await asWorker(pool, (db) =>
+      db.query("select work.seed_rt_templates($1, $2)", [
+        workspaceId,
+        JSON.stringify(BUILTIN_TEMPLATES),
+      ]),
+    );
+    seeded.add(workspaceId);
   }
 
   /** Runs a lifecycle step in the database, which checks who may take it. */
@@ -279,7 +295,8 @@ export function createTemplates(pool: pg.Pool, deps: TemplateDeps) {
       });
     },
 
-    list(principal: Principal, options: { status?: string; q?: string; offset?: number }) {
+    async list(principal: Principal, options: { status?: string; q?: string; offset?: number }) {
+      await ensureBuiltins(principal.workspaceId);
       return asApp(pool, principal, async (db) => {
         const limit = 50;
         const { rows } = await db.query<TemplateRow>(
@@ -536,7 +553,7 @@ export function createTemplates(pool: pg.Pool, deps: TemplateDeps) {
           objectType: "table_template",
           objectId: id,
           objectTitle: result.value.name,
-          people: { requester: result.value.owner_id },
+          people: { requester: result.value.owner_id as string },
           ...(!approve && note ? { detail: note } : {}),
         });
       }
