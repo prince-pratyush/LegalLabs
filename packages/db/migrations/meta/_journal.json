@@ -869,6 +869,13 @@
       "when": 1794022901000,
       "tag": "0305_work_rt_builtin_templates",
       "breakpoints": false
+    },
+    {
+      "idx": 156,
+      "version": "7",
+      "when": 1794023001000,
+      "tag": "0306_core_session_idle_rotation",
+      "breakpoints": false
     }
   ]
 }

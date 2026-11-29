@@ -50,6 +50,8 @@ export function addinAuthRoutes({
       c.header("Retry-After", String(wait));
       return c.json({ error: "too_many_attempts" }, 429);
     }
+    // The pane will hold this same token, so it must not be swapped from under it.
+    await auth.pin(token);
     return c.json({ code: codes.issue(token) });
   });
 

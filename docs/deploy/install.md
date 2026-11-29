@@ -142,6 +142,8 @@ Read the reason with `docker compose logs api`.
 | `TEMPORAL_DB_PASSWORD`                     | Temporal's database login.                                                               |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Object store credentials.                                                                |
 | `LEGALLABS_SECRETS_KEY`                    | 32 bytes, base64. Seals provider keys and connector tokens.                              |
+| `LEGALLABS_SESSION_IDLE_MINUTES`           | Sign-out after this long unused (60). Every sign-in also ends after 12 hours.            |
+| `LEGALLABS_ALLOWED_IPS`                    | Addresses or CIDR blocks that may reach the app, comma separated. Empty means any.       |
 | `LEGALLABS_MFA_KEY`                        | 32 bytes, base64. Seals second-factor secrets.                                           |
 | `LEGALLABS_BACKUP_PASSPHRASE`              | Encrypts backups.                                                                        |
 

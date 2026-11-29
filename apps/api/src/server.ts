@@ -24,13 +24,13 @@ import { createContextPort } from "./agents/context.js";
 import { createNudges } from "./agents/nudges.js";
 import { createApp } from "./app.js";
 import { createAnchorJob } from "./audit/anchor-job.js";
-import { createAuth } from "./auth/auth.js";
+import { createAuth, idleMinutes } from "./auth/auth.js";
 import { mfaFromEnv, mfaStartupCheck } from "./auth/mfa/config.js";
 import { createSsoAdmin } from "./auth/oidc/admin.js";
 import { createOidcProviders } from "./auth/oidc/providers.js";
 import { createOidc } from "./auth/oidc/service.js";
 import { createCi } from "./ci/ci.js";
-import { createClientIp, trustedProxiesFromEnv } from "./client-ip.js";
+import { allowedIpsFromEnv, createClientIp, trustedProxiesFromEnv } from "./client-ip.js";
 import { createAnalyticsJob } from "./command-center/job.js";
 import { createCommandCenter } from "./command-center/service.js";
 import { assertRestrictedRole } from "./database-role.js";
@@ -462,7 +462,9 @@ const app = createApp({
   agents,
   agentSharing: createAgentSharing(pool),
   agentNudges: createNudges(pool),
-  auth: createAuth(pool),
+  auth: createAuth(pool, {
+    idleMinutes: idleMinutes(process.env.LEGALLABS_SESSION_IDLE_MINUTES),
+  }),
   ...mfaOption,
   oidc: createOidc(pool, {
     ...(mfaOption.mfa ? { secondFactor: mfaOption.mfa.secondStep } : {}),
@@ -531,6 +533,7 @@ const app = createApp({
     vaults: vaultService,
     eml: Boolean(process.env.DOCPROC_URL),
   }),
+  allowedIps: allowedIpsFromEnv(process.env),
   // The socket address, or the client behind a proxy the deployer listed in
   // LEGALLABS_TRUSTED_PROXIES (comma-separated addresses or CIDR blocks of the ingress).
   clientIp: createClientIp(

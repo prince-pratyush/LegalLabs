@@ -292,3 +292,82 @@ describe("installable web app", () => {
     expect(manifest.headers.get("content-type")).toContain("application/manifest+json");
   });
 });
+
+describe("session limits (SEC-008, SEC-009)", () => {
+  const signedIn = async () => {
+    const h = harness();
+    const m = await seedMember(pool);
+    const res = await h.login({ workspace: m.slug, email: m.email, password: PASSWORD });
+    const age = (column: string, by: string) =>
+      pool.query(`update core.session set ${column} = now() - $2::interval where user_id = $1`, [
+        m.userId,
+        by,
+      ]);
+    const session = (cookie: string) => h.app.request("/auth/session", h.withCookie(cookie));
+    return { ...h, m, cookie: cookieOf(res), age, session };
+  };
+
+  it("ends a sign-in left unused past the idle limit, and not one in use", async () => {
+    const s = await signedIn();
+    await s.age("last_seen_at", "59 minutes");
+    expect((await s.session(s.cookie)).status).toBe(200);
+    // That use moved the mark, so another 59 minutes is fine.
+    await s.age("last_seen_at", "59 minutes");
+    expect((await s.session(s.cookie)).status).toBe(200);
+    await s.age("last_seen_at", "61 minutes");
+    expect((await s.session(s.cookie)).status).toBe(401);
+  });
+
+  it("swaps the cookie after an hour, honouring the old one for a moment only", async () => {
+    const s = await signedIn();
+    expect((await s.session(s.cookie)).headers.get("set-cookie")).toBeNull();
+    await s.age("rotated_at", "61 minutes");
+    const swapped = await s.session(s.cookie);
+    const next = cookieOf(swapped);
+    expect(next).not.toBe("");
+    expect(next).not.toBe(s.cookie);
+    expect((await s.session(next)).status).toBe(200);
+    const late = await s.session(s.cookie);
+    expect(late.status).toBe(200);
+    expect(late.headers.get("set-cookie")).toBeNull();
+    await s.age("previous_until", "1 second");
+    expect((await s.session(s.cookie)).status).toBe(401);
+    expect((await s.session(next)).status).toBe(200);
+  });
+
+  it("keeps the token of a session an add-in pane was given", async () => {
+    const s = await signedIn();
+    await createAuth(pool).pin(s.cookie.split("=")[1] ?? "");
+    await s.age("rotated_at", "61 minutes");
+    expect((await s.session(s.cookie)).headers.get("set-cookie")).toBeNull();
+  });
+});
+
+describe("the address list (SEC-044)", () => {
+  const from = (ip: string) =>
+    createApp({
+      auth: createAuth(pool),
+      documents: testDocuments(pool),
+      threads: testThreads(pool, testDocuments(pool)),
+      drafts: createDrafts(pool, {
+        gateway: createGateway({ providers: {}, recordUsage: async () => {} }),
+      }),
+      clientIp: () => ip,
+      allowedIps: ["203.0.113.0/24"],
+    });
+
+  it("refuses everyone else, signed in or not, but still answers health checks", async () => {
+    const m = await seedMember(pool);
+    const body = JSON.stringify({ workspace: m.slug, email: m.email, password: PASSWORD });
+    const login = { method: "POST", headers: { "content-type": "application/json" }, body };
+    const inside = await from("203.0.113.9").request("/auth/login", login);
+    expect(inside.status).toBe(200);
+    const outside = from("198.51.100.7");
+    expect((await outside.request("/auth/login", login)).status).toBe(403);
+    const session = await outside.request("/auth/session", {
+      headers: { cookie: cookieOf(inside) },
+    });
+    expect(session.status).toBe(403);
+    expect((await outside.request("/healthz")).status).toBe(200);
+  });
+});

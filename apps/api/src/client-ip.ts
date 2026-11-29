@@ -44,3 +44,16 @@ export function trustedProxiesFromEnv(env: NodeJS.ProcessEnv): string[] {
     .map((s) => s.trim())
     .filter(Boolean);
 }
+
+/** `LEGALLABS_ALLOWED_IPS`: who may reach the install. A list that can't be read stops it. */
+export function allowedIpsFromEnv(env: NodeJS.ProcessEnv): string[] {
+  const listed = (env.LEGALLABS_ALLOWED_IPS ?? "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  const read = parseCidrs(listed);
+  if (read.length !== listed.length) {
+    throw new Error("LEGALLABS_ALLOWED_IPS has an entry that is not an address or CIDR block");
+  }
+  return read;
+}
