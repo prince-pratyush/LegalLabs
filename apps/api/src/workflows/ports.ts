@@ -63,10 +63,16 @@ export function workflowFiles(pool: pg.Pool): FilePort {
                              where l.document_id = d.id order by l.version_no desc limit 1)`;
         const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
         if (!UUID.test(ref.ref)) return [];
+        // A matter's material goes only into a run of that matter, as it does into a thread.
         const query = (where: string) =>
-          db.query<ResolvedFile>(`${latest} where ${where} order by d.name limit ${LIVE_FILES}`, [
-            ref.ref,
-          ]);
+          db.query<ResolvedFile>(
+            `${latest} where ${where}
+                and (d.matter_id is null or d.matter_id =
+                      case when $3::uuid is null then $2::uuid
+                           else (select t.matter_id from work.thread t where t.id = $3) end)
+              order by d.name limit ${LIVE_FILES}`,
+            [ref.ref, run.matter_id, run.thread_id],
+          );
         switch (ref.kind) {
           case "upload":
             return (await query("d.id = $1")).rows;
