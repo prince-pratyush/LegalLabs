@@ -398,6 +398,58 @@ describe("audit events", () => {
   });
 });
 
+describe("the audit log for signed-in people", () => {
+  const paths = ["/audit/events", "/audit/events/export.csv"];
+
+  it("answers 403 without admin.audit, rather than looking empty", async () => {
+    const h = harness();
+    const member = await seedMember(pool, { permissions: ["threads.use"] });
+    const cookie = await h.signIn(member);
+    for (const path of paths) {
+      const res = await h.call({ cookie }, "GET", path);
+      expect(res.status, path).toBe(403);
+      expect(res.body.code).toBe("FORBIDDEN");
+    }
+    const trail = await auditTrail(pool, member.workspaceId);
+    expect(trail.some((e) => e.action === "export.audit")).toBe(false);
+
+    const auditor = await seedMember(pool, { permissions: ["admin.audit"] });
+    const theirs = await h.signIn(auditor);
+    for (const path of paths) {
+      expect((await h.call({ cookie: theirs }, "GET", path)).status, path).toBe(200);
+    }
+  });
+
+  it("names who acted to a person, and not to a token", async () => {
+    const t = await setup();
+    const mine = await t.call({ cookie: t.cookie }, "GET", "/audit/events?limit=100");
+    const created = mine.body.events.find((e: { actor_id: string | null }) => e.actor_id);
+    expect(created.actor_email).toBe(t.admin.email);
+
+    const { token } = await t.issue(["audit:read"]);
+    const theirs = await t.call({ token }, "GET", "/audit/events");
+    expect(theirs.body.events[0]).not.toHaveProperty("actor_email");
+  });
+
+  it("records each CSV export, by whom and over what", async () => {
+    const t = await setup();
+    const { token } = await t.issue(["audit:read"]);
+    const query = "/audit/events/export.csv?filter[action]=token.created";
+    expect((await t.call({ cookie: t.cookie }, "GET", query)).status).toBe(200);
+    expect((await t.call({ token }, "GET", query)).status).toBe(200);
+
+    const trail = await auditTrail(pool, t.admin.workspaceId);
+    const exports = trail.filter((e) => e.action === "export.audit");
+    expect(exports.map((e) => [e.actor_type, e.actor_id])).toEqual([
+      ["user", t.admin.userId],
+      ["service", t.accountId],
+    ]);
+    expect(exports[0]?.details).toMatchObject({ rows: 1, "filter[action]": "token.created" });
+    expect(exports[0]?.details).toHaveProperty("from");
+    expect(exports[0]?.details).toHaveProperty("to");
+  });
+});
+
 describe("query history", () => {
   it("lists queries, ids and counts only, with a cursor", async () => {
     const t = await setup();

@@ -30,6 +30,8 @@ import { adminModelsHash, parseAdminModelsRoute } from "./admin-models/route.js"
 import { AgentsApp } from "./agents/AgentsApp.js";
 import { goAgents, parseAgentRoute } from "./agents/route.js";
 import { ApiError, api, type HistoryItem } from "./api.js";
+import { AuditApp } from "./audit/AuditApp.js";
+import { auditHash, parseAuditRoute } from "./audit/route.js";
 import { AcceptInvite, inviteTokenFrom, type Joined } from "./auth/AcceptInvite.js";
 import { handoffFrom } from "./auth/handoff.js";
 import { ssoErrorFrom, ssoStart } from "./auth/sso.js";
@@ -197,6 +199,8 @@ export function App() {
           <AdminModelsApp onLeave={() => navigate(paths.new)} />
         ) : parseUsersRoute(hash) ? (
           <UsersApp onLeave={() => navigate(paths.new)} />
+        ) : parseAuditRoute(hash) ? (
+          <AuditApp onLeave={() => navigate(paths.new)} />
         ) : parseIdentityRoute(hash) ? (
           <IdentityApp onLeave={() => navigate(paths.new)} />
         ) : parseWebSearchRoute(hash) ? (
@@ -505,6 +509,13 @@ function Workspace({ hash, onSignedOut }: { hash: string; onSignedOut: () => voi
       group: "Go to",
       label: "Admin: Single sign-on",
       run: () => navigate(identityHash().slice(1)),
+    },
+    {
+      id: "admin-audit",
+      kind: "action",
+      group: "Go to",
+      label: "Admin: Audit log",
+      run: () => navigate(auditHash().slice(1)),
     },
     {
       id: "history",

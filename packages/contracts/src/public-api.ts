@@ -47,6 +47,8 @@ export const AuditEventsQuery = z.object({
   cursor: z.string().max(40).optional(),
   limit: z.coerce.number().int().min(1).max(AUDIT_PAGE_MAX).default(100),
 });
+/** An event as a signed-in person reads it: who acted is named. Tokens get `AuditEvent` only. */
+export type AdminAuditEvent = z.infer<typeof AuditEvent> & { actor_email: string | null };
 export const AuditEventsPage = z.object({
   events: z.array(AuditEvent),
   next_cursor: z.string().nullable(),
