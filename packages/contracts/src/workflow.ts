@@ -549,3 +549,51 @@ export function validateWorkflow(
   }
   return { errors, warnings };
 }
+
+// ---- what the workflow endpoints answer with ----
+
+export type WorkflowAccess = "run" | "view" | "edit" | "full";
+
+/** A part some blocks need that an install may have nothing behind. */
+export type WorkflowPart = "drafting" | "review_tables";
+
+export interface WorkflowSummary {
+  id: string;
+  title: string;
+  description: string | null;
+  practice_areas: string[];
+  tags: string[];
+  status: "draft" | "live";
+  catalogue: boolean;
+  catalogue_key: string | null;
+  category: string | null;
+  owner_id: string | null;
+  live_version_id: string | null;
+  draft_version_id: string | null;
+  my_access: WorkflowAccess;
+  created_at: string;
+  updated_at: string;
+  /** Parts its blocks need that aren't connected here; any at all and a run can't finish. */
+  unconnected: WorkflowPart[];
+}
+
+export interface WorkflowDetail extends WorkflowSummary {
+  notes: string | null;
+  live_definition: WorkflowDefinition | null;
+  draft_definition: WorkflowDefinition | null;
+  live_version_no: number | null;
+  draft_version_no: number | null;
+  /** Of the draft when there is one, else of the live version. */
+  validation: WorkflowValidation | null;
+}
+
+/** `GET /workflows/:id/intake-form`. */
+export interface WorkflowIntake {
+  inputs: InputBlock[];
+}
+
+/** `POST /workflows/:id/run`. */
+export interface WorkflowRunStarted {
+  run_id: string;
+  thread_id: string;
+}
