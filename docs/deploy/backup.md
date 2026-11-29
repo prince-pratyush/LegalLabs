@@ -64,19 +64,41 @@ replaced.
 ./legallabs backup restore "$BACKUP" --ledger "$RECORD"
 ```
 
-The restore stops the app, replaces the database and files, brings the schema up to the code's
-version, **deletes again what the record says was deleted after the backup** (SEC-030), signs
-everyone out, writes `restore.completed` to the audit trail, lists what it deleted and only
-then starts the app. If anything fails the app stays stopped.
+The restore stops the app, builds the restored databases beside the live ones, brings the
+schema up to the code's version, **deletes again what the record says was deleted after the
+backup** (SEC-030), signs everyone out, writes `restore.completed` to the audit trail, lists what
+it deleted, renames the restored databases into place and only then starts the app. The server
+needs disk for a second copy of the database.
+
+If it fails, run the same command again: the database being replaced, and the record in it, are
+untouched. Until a restore succeeds that database is marked and the API refuses to start on it.
+Files put back before the failure may sit in the object store with nothing naming them. If you
+decide not to restore after all, lift the mark:
+
+```bash
+docker compose exec -T postgres psql -U postgres -d postgres \
+  -c 'alter database legallabs reset legallabs.restore'
+```
+
+Files added after the backup point are listed as `unreferenced`: nothing in the restored
+database names them. They are left in the object store; remove them if your retention rules
+require it.
 
 Without a record it refuses. `--accept-unreplayed-deletions` restores anyway; deleted items
 will come back, so tell whoever is responsible for retention.
 
-If you have lost `.env` but kept the passphrase:
+### If `.env` is lost
 
+With the backup file in `infra/compose/backups` and the passphrase, this needs only Docker and
+the code (it builds the tool image if it has to). It asks for the passphrase without echoing it:
+
+<!-- ci:keys -->
 ```bash
-LEGALLABS_BACKUP_PASSPHRASE=... ./legallabs backup keys backups/<backup>
+./legallabs backup keys "$BACKUP"
 ```
+
+The settings and keys are written to a new `backups/keys-…` folder. Move `.env` and `app.env`
+into `infra/compose` and delete the folder.
 
 ## What a restore does not replay
 

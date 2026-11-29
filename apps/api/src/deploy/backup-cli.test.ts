@@ -125,6 +125,15 @@ describe("legallabs backup", () => {
     expect(lines.join("\n")).not.toContain("only-in-the-backup");
   });
 
+  it("hands the keys back with nothing but the passphrase, as after losing .env (F-110)", async () => {
+    const [file = ""] = written("legallabs-");
+    const code = await run(["keys", file], {
+      env: { LEGALLABS_BACKUP_PASSPHRASE: "a passphrase long enough", BACKUP_DIR: backups },
+      print: (line) => lines.push(line),
+    });
+    expect(code).toBe(0);
+  });
+
   it("removes backups past the days kept, and nothing else", async () => {
     const old = join(backups, "legallabs-20200101T000000Z.tar.gpg");
     const other = join(backups, "notes.txt");

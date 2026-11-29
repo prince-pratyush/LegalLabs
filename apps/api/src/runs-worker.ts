@@ -16,7 +16,7 @@ import { createContextPort } from "./agents/context.js";
 import { createScheduleFirer } from "./agents/schedule-fire.js";
 import { assertRestrictedRole } from "./database-role.js";
 import { publicBuckets } from "./deploy/buckets.js";
-import { assertSafeDeployment } from "./deploy/posture.js";
+import { assertNoIncompleteRestore, assertSafeDeployment } from "./deploy/posture.js";
 import { createDocuments } from "./documents/documents.js";
 
 // The process that does agent and workflow runs. Stopping it mid-run loses nothing:
@@ -29,6 +29,7 @@ if (!databaseUrl) throw new Error("DATABASE_URL is not set");
 const pool = new pg.Pool({ connectionString: databaseUrl, max: 10 });
 pool.on("error", (err) => console.error(`database connection lost: ${err.message}`));
 await assertRestrictedRole(pool);
+await assertNoIncompleteRestore(pool);
 // The worker reads the same settings and the same files, so it holds to the same bar (SEC-002).
 await assertSafeDeployment(process.env, pool, () => publicBuckets(process.env));
 

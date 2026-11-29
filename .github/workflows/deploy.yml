@@ -102,6 +102,14 @@ jobs:
           guide ledger
           export RECORD=$(cd $compose && ls backups/deletions-*.tar.gpg | tail -1)
 
+          # .env is lost: the passphrase and the file must be enough to get it back (F-110).
+          passphrase=$(sed -n 's/^LEGALLABS_BACKUP_PASSPHRASE=//p' $compose/.env)
+          echo "::add-mask::$passphrase"
+          mv $compose/.env "$RUNNER_TEMP/saved.env"
+          printf '%s\n' "$passphrase" | guide keys
+          cmp "$RUNNER_TEMP/saved.env" $compose/backups/keys-*/.env
+          mv "$RUNNER_TEMP/saved.env" $compose/.env
+
           # A clean stack: every volume goes; only .env and the backup files remain.
           (cd $compose && docker compose down -v)
           (cd $compose && docker compose up -d --wait --wait-timeout 900)

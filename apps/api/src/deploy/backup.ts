@@ -219,6 +219,8 @@ function objectProblems(dir: string, manifest: Manifest): string[] {
 }
 
 export interface VerifyReport {
+  /** The database it was restored into, dropped again before this is returned. */
+  scratch: string;
   problems: string[];
   rows: number;
   files: number;
@@ -276,6 +278,7 @@ export async function verifyBackup(options: {
     await withClient(admin, (c) => c.query(`drop database ${quote(scratch)} with (force)`));
   }
   return {
+    scratch,
     problems,
     rows: Object.values(manifest.counts).reduce((a, b) => a + b, 0),
     files: manifest.objects.length,
@@ -428,14 +431,50 @@ export interface RestoreReport {
   deletions_known_to: string | null;
   replayed: { object_type: ObjectType; object_id: string; action: "binned" | "purged" }[];
   files: number;
+  /** Stored files the restored database knows nothing about, added after the backup point. */
+  unreferenced: string[];
+}
+
+const side = (name: string) => `${name}_restoring`;
+
+// On the database being replaced, so it goes when that database does: at the swap.
+async function markIncomplete(admin: string, name: string) {
+  await withClient(admin, async (client) => {
+    const found = await client.query("select 1 from pg_database where datname = $1", [name]);
+    if (found.rowCount) {
+      await client.query(`alter database ${quote(name)} set legallabs.restore = 'incomplete'`);
+    }
+  });
+}
+
+async function swapIn(admin: string, name: string) {
+  const old = `${name}_old`;
+  await withClient(admin, async (client) => {
+    await client.query(`drop database if exists ${quote(old)} with (force)`);
+    const found = await client.query("select 1 from pg_database where datname = $1", [name]);
+    if (found.rowCount) {
+      await client.query(
+        `select pg_terminate_backend(pid) from pg_stat_activity
+          where datname = $1 and pid <> pg_backend_pid()`,
+        [name],
+      );
+      await client.query(`alter database ${quote(name)} rename to ${quote(old)}`);
+    }
+    await client.query(`alter database ${quote(side(name))} rename to ${quote(name)}`);
+    await client.query(`drop database if exists ${quote(old)} with (force)`);
+  });
 }
 
 /**
  * Replaces the database and refills the object store from a backup, then deletes again whatever
  * was deleted after the backup point (SEC-030). Nothing may be serving while it runs.
+ *
+ * Everything is built in databases beside the live ones and renamed into place at the end, so
+ * a failure leaves the live database, which holds the record of what was deleted, as it was.
+ * It is marked meanwhile, and the API will not start on a marked database.
  */
 export async function restoreBackup(options: {
-  /** The app's database, as its owner. It is dropped and made again. */
+  /** The app's database, as its owner. It is replaced. */
   databaseUrl: string;
   database?: string;
   bucket: Bucket;
@@ -469,8 +508,10 @@ export async function restoreBackup(options: {
     );
     if (serving.rowCount) throw new Error("the API or worker is still connected; stop them first");
   });
+  await markIncomplete(admin, target);
+  const names = manifest.databases.map((db, i) => (i === 0 ? target : db.name));
   for (const [i, db] of manifest.databases.entries()) {
-    const name = i === 0 ? target : db.name;
+    const name = side(names[i] as string);
     await withClient(admin, async (client) => {
       await client.query(`drop database if exists ${quote(name)} with (force)`);
       await client.query(`create database ${quote(name)} owner ${quote(db.owner)}`);
@@ -480,10 +521,11 @@ export async function restoreBackup(options: {
       `--dbname=${name}`,
       join(dir, db.file),
     ]);
-    print(`ok: database ${name} restored`);
+    print(`ok: database ${names[i]} restored beside the live one`);
   }
+  const restored = urlFor(databaseUrl, side(target));
   // A newer release than the backup's brings the schema forward before anything reads it.
-  await migrate(databaseUrl);
+  await migrate(restored);
 
   for (const object of manifest.objects) {
     await bucket.put(object.key, readFileSync(objectPath(dir, object.key)));
@@ -493,7 +535,7 @@ export async function restoreBackup(options: {
   const replayed: RestoreReport["replayed"] = [];
   const orphans = new Set<string>();
   const entries = toReplay(ledgers, manifest.snapshot_at);
-  await withClient(databaseUrl, async (client) => {
+  await withClient(restored, async (client) => {
     await client.query("begin");
     const perWorkspace = new Map<string, number>();
     for (const type of ORDER) {
@@ -553,6 +595,15 @@ export async function restoreBackup(options: {
   });
   print(`ok: ${replayed.length} later deletions applied again`);
 
+  const held = new Set(manifest.objects.map((o) => o.key));
+  const unreferenced: string[] = [];
+  for await (const key of bucket.list()) {
+    if (key.startsWith("workspaces/") && !held.has(key)) unreferenced.push(key);
+  }
+
+  // The app's own database last: until it is renamed, a retry still finds the record there.
+  for (const name of [...names].reverse()) await swapIn(admin, name);
+
   return {
     backup_point: manifest.snapshot_at,
     deletions_known_to:
@@ -562,6 +613,7 @@ export async function restoreBackup(options: {
         .at(-1) ?? null,
     replayed,
     files: manifest.objects.length,
+    unreferenced,
   };
 }
 

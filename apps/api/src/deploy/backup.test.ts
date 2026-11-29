@@ -15,6 +15,7 @@ import {
   sealArchive,
   verifyBackup,
 } from "./backup.js";
+import { assertNoIncompleteRestore } from "./posture.js";
 
 // Real pg_dump and pg_restore against databases of the test's own; the bucket is in memory.
 const server = inject("databaseUrl");
@@ -150,7 +151,10 @@ describe("backup", () => {
     const report = await verifyBackup({ databaseUrl: named(live), dir: backupDir, print: quiet });
     expect(report.problems).toEqual([]);
     expect(report.audit_events).toBeGreaterThan(0);
-    const left = await run(server, "select 1 from pg_database where datname like 'll_verify_%'");
+    // Only its own: another test file may be verifying at the same time.
+    const left = await run(server, "select 1 from pg_database where datname = $1", [
+      report.scratch,
+    ]);
     expect(left).toEqual([]);
   });
 
@@ -263,5 +267,102 @@ describe("restore replays later deletions (SEC-030)", () => {
     expect(await run(named(live), "select 1 from content.document")).toHaveLength(2);
     // The record survives, so a second restore from the same backup deletes them again.
     expect((await exportLedger(named(live)))?.entries.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("a restore that fails part-way (F-109)", () => {
+  const broken = `ll_broken_${suffix}`;
+  let ledger: Awaited<ReturnType<typeof exportLedger>>;
+  let doc = "";
+  let backup = "";
+  const bucketOf = memoryBucket();
+
+  const documents = () =>
+    run<{ id: string }>(named(broken), "select id from content.document where id = $1", [doc]);
+  const attempt = (target: Bucket) =>
+    restoreBackup({
+      databaseUrl: named(broken),
+      database: broken,
+      bucket: target,
+      dir: backup,
+      print: quiet,
+    });
+
+  beforeAll(async () => {
+    await run(server, `create database ${broken}`);
+    await restoreBackup({
+      databaseUrl: named(broken),
+      database: broken,
+      bucket: bucketOf,
+      dir: backupDir,
+      acceptUnreplayed: true,
+      print: quiet,
+    });
+    backup = join(dir, "broken");
+    await createBackup({
+      databaseUrl: named(broken),
+      databases: [broken],
+      bucket: bucketOf,
+      dir: backup,
+      print: quiet,
+    });
+    // Deleted after the backup; only this database knows.
+    const [row] = await run<{ id: string }>(
+      named(broken),
+      "select id from content.document where id = $1",
+      [ids.kept],
+    );
+    doc = row?.id ?? "";
+    await run(named(broken), "delete from content.document where id = $1", [doc]);
+    ledger = await exportLedger(named(broken));
+  });
+
+  afterAll(async () => {
+    for (const name of [broken, `${broken}_restoring`, `${broken}_old`]) {
+      await run(server, `drop database if exists ${name} with (force)`);
+    }
+  });
+
+  const failing: Bucket = {
+    ...bucketOf,
+    list: () => bucketOf.list(),
+    put: async () => {
+      throw new Error("the object store went away");
+    },
+  };
+
+  it("leaves the database it was replacing, and its record, as they were", async () => {
+    await expect(attempt(failing)).rejects.toThrow(/object store went away/);
+    expect(await documents()).toEqual([]);
+    expect((await exportLedger(named(broken)))?.entries.length).toBe(ledger?.entries.length);
+  });
+
+  it("marks the database so the API will not start on it", async () => {
+    const pool = new pg.Pool({ connectionString: named(broken), max: 1 });
+    await expect(assertNoIncompleteRestore(pool)).rejects.toThrow(/restore did not finish/);
+    await pool.end();
+  });
+
+  it("still deletes it again when tried a second time, and lifts the mark", async () => {
+    const report = await attempt(bucketOf);
+    expect(report.replayed).toContainEqual(
+      expect.objectContaining({ object_id: doc, action: "purged" }),
+    );
+    expect(await documents()).toEqual([]);
+    const pool = new pg.Pool({ connectionString: named(broken), max: 1 });
+    await expect(assertNoIncompleteRestore(pool)).resolves.toBeUndefined();
+    await pool.end();
+    expect(
+      await run(server, "select 1 from pg_database where datname = any ($1)", [
+        [`${broken}_restoring`, `${broken}_old`],
+      ]),
+    ).toEqual([]);
+  });
+
+  it("reports stored files the restored database knows nothing about (F-113)", async () => {
+    const later = contentKey(ids.ws, "f".repeat(64));
+    bucketOf.objects.set(later, new Uint8Array([1]));
+    const report = await attempt(bucketOf);
+    expect(report.unreferenced).toContain(later);
   });
 });

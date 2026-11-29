@@ -94,12 +94,27 @@ export async function run(args: string[], io: BackupIo): Promise<number> {
       return value;
     };
     const passphrase = need("LEGALLABS_BACKUP_PASSPHRASE");
-    const databaseUrl = need("DATABASE_URL");
     const out = io.env.BACKUP_DIR || "/backups";
     const config = io.env.CONFIG_DIR || "/config";
     // Never under a week, however it is set (06-security 5.9).
     const days = Math.max(7, Number(io.env.LEGALLABS_BACKUP_KEEP_DAYS) || 35);
     mkdirSync(out, { recursive: true });
+
+    // Needs the passphrase and the file only: it is for when .env is gone.
+    if (command === "keys") {
+      return await staged(async (dir) => {
+        await openArchive(file as string, dir, passphrase);
+        const target = mkdtempSync(join(out, `keys-${stamp()}-`));
+        for (const name of readdirSync(join(dir, "config"))) {
+          cpSync(join(dir, "config", name), join(target, name));
+          chmodSync(join(target, name), 0o600);
+        }
+        io.print(`ok: settings and keys written to ${target}. Move them and delete the folder.`);
+        return 0;
+      });
+    }
+
+    const databaseUrl = need("DATABASE_URL");
     const database = decodeURIComponent(new URL(databaseUrl).pathname.slice(1));
 
     const record = async () => {
@@ -145,16 +160,6 @@ export async function run(args: string[], io: BackupIo): Promise<number> {
 
     return await staged(async (dir) => {
       await openArchive(file as string, dir, passphrase);
-      if (command === "keys") {
-        const target = join(out, `keys-${stamp()}`);
-        mkdirSync(target);
-        for (const name of readdirSync(join(dir, "config"))) {
-          cpSync(join(dir, "config", name), join(target, name));
-          chmodSync(join(target, name), 0o600);
-        }
-        io.print(`ok: settings and keys written to ${target}. Move them and delete the folder.`);
-        return 0;
-      }
       if (command === "verify") {
         const report = await verifyBackup({ databaseUrl, dir, print: io.print });
         for (const problem of report.problems) io.print(`problem: ${problem}`);
@@ -183,6 +188,9 @@ export async function run(args: string[], io: BackupIo): Promise<number> {
         acceptUnreplayed: flags.includes("--accept-unreplayed-deletions"),
         print: io.print,
       });
+      for (const key of report.unreferenced) {
+        io.print(`unreferenced: ${key} was added after the backup point and nothing names it`);
+      }
       for (const r of report.replayed) {
         io.print(`replayed: ${r.action} ${r.object_type} ${r.object_id}`);
       }

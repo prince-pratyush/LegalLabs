@@ -21,4 +21,5 @@ for name in "$@"; do
   script+="$block"$'\n'
 done
 printf '%s' "$script"
-printf '%s' "$script" | bash -euo pipefail
+# As an argument, so the commands keep this shell's standard input for what they read.
+bash -euo pipefail -c "$script"

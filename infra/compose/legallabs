@@ -38,7 +38,31 @@ inside() {
 
 case "$action" in
   create | ledger) ops "$action" ;;
-  verify | keys)
+  keys)
+    # For when .env is lost, so nothing here may need it: compose won't even read its file
+    # without it. Plain docker, no network, and the passphrase typed, never on a command line.
+    [ $# -eq 1 ] || usage
+    file=$(inside "$1")
+    image=legallabs-ops:${LEGALLABS_VERSION:-local}
+    docker image inspect "$image" >/dev/null 2>&1 ||
+      docker build -t "$image" --target ops -f Dockerfile ../..
+    if [ -t 0 ]; then
+      printf 'Backup passphrase: ' >&2
+      trap 'stty echo' EXIT INT TERM
+      stty -echo
+    fi
+    IFS= read -r LEGALLABS_BACKUP_PASSPHRASE
+    if [ -t 0 ]; then
+      stty echo
+      echo >&2
+    fi
+    export LEGALLABS_BACKUP_PASSPHRASE
+    # Named, not given a value, so it doesn't show in the process list.
+    docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+      --user "$(id -u):$(id -g)" -e LEGALLABS_BACKUP_PASSPHRASE \
+      -v "$PWD/backups:/backups" "$image" keys "$file"
+    ;;
+  verify)
     [ $# -eq 1 ] || usage
     file=$(inside "$1")
     ops "$action" "$file"
@@ -69,7 +93,8 @@ case "$action" in
     docker compose run --rm -T bootstrap
     # shellcheck disable=SC2086
     ops restore "$file" $flags
-    # Only reached when the restore, deletions included, succeeded.
+    # Only reached when the restore, deletions included, succeeded. A failed one leaves the
+    # old database in place and marked, and the API will not start on it.
     docker compose up -d --wait --wait-timeout 900
     ;;
   *) usage ;;
