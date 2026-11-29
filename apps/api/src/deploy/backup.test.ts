@@ -686,6 +686,23 @@ describe("restoring a backup older than an earlier restore (F-142)", () => {
     expect(held[0]?.access?.live_tokens).not.toContain(it_.token);
   });
 
+  it("needs telling when an older record is usable but the live one is not", async () => {
+    const current = (await exportLedger(named(twice))) as Ledger;
+    // As exported after this backup and before the earlier restore.
+    const older = { ...current, access: { ...current.access, restores: [] } } as Ledger;
+    await expect(target(second, { ledger: older })).rejects.toThrow(/--accept-unreplayed-access/);
+    lines.length = 0;
+    await target(second, { ledger: older, acceptUnreplayedAccess: true });
+    expect(lines.join("\n")).toMatch(/may be back/);
+    const [last] = await run<{ replayed: boolean }>(
+      named(twice),
+      `select (details ->> 'access_replayed')::boolean as replayed from admin.audit_event
+        where action = 'restore.completed' order by seq desc limit 1`,
+    );
+    // So a later restore does not take this database's record as complete.
+    expect(last?.replayed).toBe(false);
+  });
+
   it("keeps the record a restore interrupted during the swap left behind", async () => {
     await run(server, `alter database ${twice} rename to ${twice}_old`);
     held.length = 0;

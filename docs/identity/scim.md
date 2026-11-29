@@ -31,6 +31,9 @@ the list does not silently stop deprovisioning:
   workspace has a non-empty SCIM `ip_allowlist` that admits it. With no SCIM list, it is refused
   (403, audited as `token.used_denied`).
 
+Each address outside `LEGALLABS_ALLOWED_IPS` gets 600 SCIM requests a minute, then 429 with
+`Retry-After`.
+
 So an administrator with `admin.config` can let an address reach `/scim/v2`, and nothing else,
 by listing it. The SCIM list is one per workspace, not one per token, and is empty by default.
 

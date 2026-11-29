@@ -308,6 +308,8 @@ export function createApp({
   const perAccount = createLimiter({ limit: 5, windowMs: 60_000, now });
   const app = new Hono<{ Variables: { principal: Principal; caller?: Caller } }>();
   const apiLimiter = tokenLimiter(now);
+  // Generous: a directory sync is bursty, and a provider tries again after Retry-After.
+  const perScimOutsider = createLimiter({ limit: 600, windowMs: 60_000, now });
 
   const clientOf = (c: Context): Client => ({
     ip: clientIp(c),
@@ -351,13 +353,17 @@ export function createApp({
     app.use(async (c, next) => {
       // The same path the router matches on, so what is let by here can only reach SCIM.
       const path = c.req.path;
-      if (
-        path !== "/healthz" &&
-        !path.startsWith("/hooks/") &&
-        !(scim && (path === "/scim/v2" || path.startsWith("/scim/v2/"))) &&
-        !ipAllowed(clientIp(c), allowedIps)
-      ) {
-        return c.json({ code: "IP_NOT_ALLOWED", message: "This network isn't allowed." }, 403);
+      const ip = clientIp(c);
+      if (path !== "/healthz" && !path.startsWith("/hooks/") && !ipAllowed(ip, allowedIps)) {
+        if (!(scim && (path === "/scim/v2" || path.startsWith("/scim/v2/")))) {
+          return c.json({ code: "IP_NOT_ALLOWED", message: "This network isn't allowed." }, 403);
+        }
+        // Before its body is read or its token looked up.
+        const wait = perScimOutsider.take(ip ?? "unknown");
+        if (wait > 0) {
+          c.header("Retry-After", String(wait));
+          return c.json({ code: "RATE_LIMITED", message: "Too many requests." }, 429);
+        }
       }
       await next();
     });

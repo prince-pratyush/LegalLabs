@@ -561,11 +561,20 @@ export async function restoreBackup(options: {
         "back. Give the exported record, or accept that with --accept-unreplayed-deletions.",
     );
   }
+  // An older record, however usable, can't speak for what the live one alone saw removed.
+  const liveLeftOut = own !== null && !records.includes(own);
   if (records.length === 0 && !options.acceptUnreplayedAccess) {
     throw new Error(
       "refusing to restore: there is no usable record of who has lost access since this backup, " +
         "so removed accounts, walls and tokens would come back. Give one exported since with " +
         "--ledger, or accept that with --accept-unreplayed-access.",
+    );
+  }
+  if (liveLeftOut && !options.acceptUnreplayedAccess) {
+    throw new Error(
+      "refusing to restore: the record of the database being replaced can't be used, so access " +
+        "removed after the supplied record was exported would come back. Accept that with " +
+        "--accept-unreplayed-access.",
     );
   }
   // Before anything changes: the swap at the end drops these databases.
@@ -654,7 +663,8 @@ export async function restoreBackup(options: {
           JSON.stringify({
             backup_point: manifest.snapshot_at,
             replayed_deletions: perWorkspace.get(id) ?? 0,
-            access_replayed: access !== null,
+            // Not when the live record was left out: this database may lack later removals.
+            access_replayed: access !== null && !liveLeftOut,
           }),
         ],
       );
@@ -672,6 +682,12 @@ export async function restoreBackup(options: {
     }
   });
   print(`ok: ${replayed.length} later deletions applied again`);
+  if (liveLeftOut && access) {
+    print(
+      "warning: access removed after the supplied record was exported may be back; check " +
+        "accounts, walls and tokens",
+    );
+  }
   for (const id of (access as AccessReplay | null)?.kept_view_limits ?? []) {
     print(
       `warning: playbook ${id} keeps a view limit removed since the backup, so that it is not ` +

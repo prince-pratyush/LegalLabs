@@ -403,7 +403,7 @@ describe("the address list (SEC-044)", () => {
 });
 
 describe("the address list and SCIM (F-145)", () => {
-  const app = () =>
+  const app = (ip = "198.51.100.7") =>
     createApp({
       auth: createAuth(pool),
       documents: testDocuments(pool),
@@ -412,7 +412,7 @@ describe("the address list and SCIM (F-145)", () => {
         gateway: createGateway({ providers: {}, recordUsage: async () => {} }),
       }),
       scim: { service: createScim(pool), admin: createScimAdmin(pool) },
-      clientIp: () => "198.51.100.7",
+      clientIp: () => ip,
       allowedIps: ["203.0.113.0/24"],
     });
   const users = (token: string) =>
@@ -429,6 +429,19 @@ describe("the address list and SCIM (F-145)", () => {
       expect((await users(w.token)).status).toBe(403);
     }
     expect((await users("scim_not-a-real-token")).status).toBe(401);
+  });
+
+  it("limits how often an address outside it may knock, and nobody inside", async () => {
+    for (const [ip, then] of [
+      ["198.51.100.7", 429],
+      ["203.0.113.9", 401],
+    ] as const) {
+      const one = app(ip);
+      for (let i = 0; i < 600; i++) await one.request("/scim/v2/Users");
+      const res = await one.request("/scim/v2/Users");
+      expect(res.status).toBe(then);
+      if (then === 429) expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
+    }
   });
 
   it("opens nothing else, however the path is written", async () => {

@@ -94,6 +94,11 @@ restored from an older backup or without access. `--accept-unreplayed-access` re
 accounts, walls, tokens and sharing removed since the backup point may then come back, so check
 them before letting anyone in.
 
+The flag is also needed when the database being replaced is this install but its record can't be
+used, even with a usable `--ledger`: what was removed after that file was exported is known only
+to the database being replaced. The restore then records `access_replayed` as false, so its own
+record is not trusted for backups taken before it.
+
 ### The record of the database being replaced
 
 Before it changes anything, a restore writes what the database being replaced (and one left by a
@@ -109,7 +114,7 @@ the one it restored. Give a record exported after the backup you want and before
 such as a `deletions-….tar.gpg` or the `replaced-….tar.gpg` it wrote:
 
 ```text
-./legallabs backup restore backups/<backup> --ledger backups/<record>
+./legallabs backup restore backups/<backup> --ledger backups/<record> --accept-unreplayed-access
 ```
 
 Access removed after that restore is not in such a record. The newest `replaced-….tar.gpg`
