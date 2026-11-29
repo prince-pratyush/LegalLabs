@@ -1,0 +1,22 @@
+# Deployment bundle: security notes
+
+The one-server bundle in `infra/compose`. See the [install guide](../deploy/install.md).
+
+## Findings (F-109 onwards)
+
+Found by a review of the bundle before it was merged.
+
+| ID    | Severity | Area           | Finding                                                                                                                                                  | Status                                                                                                                                                                                                                                   |
+| ----- | -------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F-109 | High     | Restore        | A restore that failed part-way had already dropped the database holding the record of later deletions, so trying again could bring deleted data back     | Fixed: databases are restored beside the live ones and renamed into place at the end; meanwhile the live one is marked and the API and worker refuse to start on it (`api/deploy/backup.test.ts`)                                        |
+| F-110 | Medium   | Backup keys    | `backup keys` failed without `.env`, the one case it exists for, and the guide put the passphrase in shell history                                       | Fixed: it runs with plain Docker and no network, and asks for the passphrase without echoing it; CI runs it with `.env` moved away                                                                                                       |
+| F-111 | Low      | Object store   | SeaweedFS's master, volume server and filer, which take requests without credentials, listened on the container network                                  | Fixed: they listen on loopback; only the S3 port, which requires a signature, listens on the network. CI connects to each from the API container                                                                                         |
+| F-112 | Low      | Containers     | The proxy, object store and backup tool ran as root, and no container was barred from gaining privileges                                                 | Fixed: they run as their own users, every container has `no-new-privileges`, and those that need no capabilities drop all of them (`api/deploy/compose.test.ts`). Postgres, Temporal and ClamAV keep the image defaults for capabilities |
+| F-113 | Low      | Restore        | Files added after the backup point stayed in the object store with nothing naming them, unmentioned                                                      | Fixed: a restore lists them as `unreferenced`; removing them is left to the operator                                                                                                                                                     |
+| F-114 | Low      | Client address | Without IPv6 on the Docker network, every IPv6 client could appear as the gateway's one address to rate limits, network restrictions and the audit trail | Fixed: the proxy publishes on IPv4 only and the guide says to publish no AAAA record                                                                                                                                                     |
+
+## Left open
+
+- The S3 gateway's gRPC port (18333) also listens on the network beside the S3 port. Only the
+  API, worker, bootstrap and backup containers share that network with it.
+- Containers talk to each other without TLS.

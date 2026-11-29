@@ -13,6 +13,9 @@ It has not been run on a rented server or against a public certificate authority
   holds about 3 GB; do not try less than 8 GB.
 - Docker Engine 27 or later with the Compose plugin 2.30 or later, `git` and `openssl`.
 - A DNS name pointing at the server, with ports 80 and 443 open to the people who will use it.
+  Give it an IPv4 (`A`) record only, **no IPv6 (`AAAA`) record**: the proxy listens on IPv4,
+  because without IPv6 set up in Docker every IPv6 visitor would look like the same address to
+  rate limits and the audit trail.
 - A model: an Anthropic API key, or an Ollama server you run. Nothing else is cleared for
   client data (see [model policy](../security/model-policy.md)).
 - Recommended: an SMTP server, for invitations, guest sign-in codes and notifications.
