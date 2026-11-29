@@ -34,3 +34,6 @@ CMD ["node", "apps/api/dist/runs-worker.js"]
 
 FROM caddy:2.11.9-alpine AS proxy
 COPY infra/compose/Caddyfile /etc/caddy/Caddyfile
+# Not root. New volumes take this ownership; Docker lets any user bind 80 and 443 inside.
+RUN chown -R 1000:1000 /data /config
+USER 1000:1000

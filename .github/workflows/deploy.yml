@@ -63,6 +63,29 @@ jobs:
           timeout 120 sh -c 'until docker compose exec -T temporal sh -c \
             "temporal task-queue describe --task-queue legallabs-runs --address \$(hostname -i):7233" \
             | grep -Eq "[0-9]+@[0-9a-f]+"; do sleep 3; done'
+      - name: Containers run without root; the object store's internals are unreachable
+        working-directory: infra/compose
+        run: |
+          for service in proxy api worker objectstore docproc; do
+            uid=$(docker compose exec -T "$service" id -u)
+            if [ "$uid" = 0 ]; then echo "$service runs as root"; exit 1; fi
+          done
+          docker compose exec -T api node -e '
+            const net = require("node:net");
+            const open = (port) => new Promise((done) => {
+              const socket = net.connect(port, "objectstore");
+              const end = (up) => { socket.destroy(); done(up); };
+              socket.setTimeout(3000, () => end(false));
+              socket.once("connect", () => end(true));
+              socket.once("error", () => end(false));
+            });
+            (async () => {
+              if (!(await open(8333))) throw new Error("S3 port closed");
+              for (const port of [9333, 19333, 8888, 18888, 8080, 18080]) {
+                if (await open(port)) throw new Error(`port ${port} is reachable`);
+              }
+            })();
+          '
       - name: Unsafe settings and an unprotected table stop the API (SEC-002)
         working-directory: infra/compose
         run: |
