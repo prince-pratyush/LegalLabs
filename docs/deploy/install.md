@@ -239,3 +239,13 @@ Change these only to use a service of your own, by editing the compose file.
 - Encryption between containers, a KMS, signed images.
 - The Office add-in panes are served under `/addin/` and `/outlook/`; installing their
   manifests in Microsoft 365 has not been tried against this bundle.
+
+## Security evidence
+
+For a security review, this writes a folder under `backups/` with the install's row-level
+security coverage, models and connectors, retention and holds, walls, sign-in settings and audit
+chain verification, with a manifest of hashes and a list of what it cannot show:
+
+```bash
+./legallabs evidence
+```

@@ -12,14 +12,19 @@ usage:
   ./legallabs backup ledger
   ./legallabs backup restore backups/<backup> [--ledger backups/<record>] [--accept-unreplayed-deletions]
   ./legallabs backup keys backups/<backup>
+  ./legallabs evidence
 USAGE
   exit 2
 }
 
-[ "${1:-}" = backup ] && [ $# -ge 2 ] || usage
-shift
-action=$1
-shift
+if [ "${1:-}" = evidence ] && [ $# -eq 1 ]; then
+  action=evidence
+else
+  [ "${1:-}" = backup ] && [ $# -ge 2 ] || usage
+  shift
+  action=$1
+  shift
+fi
 
 mkdir -p backups
 chmod 700 backups
@@ -37,7 +42,7 @@ inside() {
 }
 
 case "$action" in
-  create | ledger) ops "$action" ;;
+  create | ledger | evidence) ops "$action" ;;
   keys)
     # For when .env is lost, so nothing here may need it: compose won't even read its file
     # without it. Plain docker, no network, and the passphrase typed, never on a command line.

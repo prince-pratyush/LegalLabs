@@ -25,13 +25,15 @@ import {
   sealArchive,
   verifyBackup,
 } from "./backup.js";
+import { writeEvidencePack } from "./evidence.js";
 
 const USAGE = `usage:
   legallabs backup create
   legallabs backup verify <backup>
   legallabs backup ledger                 the record of deletions, to keep beside backups
   legallabs backup restore <backup> [--ledger <record>] [--accept-unreplayed-deletions]
-  legallabs backup keys <backup>          the settings and keys it holds`;
+  legallabs backup keys <backup>          the settings and keys it holds
+  legallabs evidence                      a security evidence pack of this install`;
 
 export interface BackupIo {
   env: Record<string, string | undefined>;
@@ -78,7 +80,7 @@ function prune(dir: string, days: number, print: BackupIo["print"]) {
 export async function run(args: string[], io: BackupIo): Promise<number> {
   const [command, file, ...flags] = args;
   const needsFile = command === "verify" || command === "restore" || command === "keys";
-  if (!["create", "verify", "ledger", "restore", "keys"].includes(command ?? "")) {
+  if (!["create", "verify", "ledger", "restore", "keys", "evidence"].includes(command ?? "")) {
     io.print(USAGE);
     return 2;
   }
@@ -115,6 +117,15 @@ export async function run(args: string[], io: BackupIo): Promise<number> {
     }
 
     const databaseUrl = need("DATABASE_URL");
+    if (command === "evidence") {
+      const target = join(out, `evidence-${stamp()}`);
+      const manifest = await writeEvidencePack(databaseUrl, target);
+      io.print(`ok: ${manifest.items.length} items written to ${target}`);
+      for (const [item, why] of Object.entries(manifest.not_included)) {
+        io.print(`not included: ${item}: ${why}`);
+      }
+      return 0;
+    }
     const database = decodeURIComponent(new URL(databaseUrl).pathname.slice(1));
 
     const record = async () => {
