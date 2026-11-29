@@ -169,7 +169,7 @@ jobs:
           fetch-depth: 0
       - run: >
           docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.28.0
-          git /repo --redact --no-banner
+          git /repo --redact --no-banner --verbose
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
