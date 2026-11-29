@@ -68,6 +68,7 @@ export type WorkflowFailure =
   | "NO_DRAFT"
   | "NOT_LIVE"
   | "INPUT_INVALID"
+  | "MIXED_MATTERS"
   | "FILE_IN_USE"
   | "UNSUPPORTED_TYPE"
   | "FILE_TOO_LARGE";
@@ -188,6 +189,31 @@ export async function seedCatalogue(pool: pg.Pool, workspaceId: string): Promise
     );
     return rows[0]?.n ?? 0;
   });
+}
+
+/** Whether the inputs name a file in a matter other than the run's. */
+async function otherMatters(db: pg.PoolClient, request: RunRequest): Promise<boolean> {
+  const refs = Object.values(request.inputs)
+    .flat()
+    .flatMap((v) => (typeof v === "object" && v !== null && UUID.test(v.ref) ? [v] : []));
+  const of = (kind: string) => refs.filter((r) => r.kind === kind).map((r) => r.ref);
+  const { rowCount } = await db.query(
+    `select 1 from content.document d
+      where (d.id = any ($1::uuid[]) or d.vault_id = any ($2::uuid[])
+             or d.folder_id = any ($3::uuid[]))
+        and d.matter_id is not null
+        and d.matter_id is distinct from coalesce($4,
+              (select t.matter_id from work.thread t where t.id = $5))
+      limit 1`,
+    [
+      of("upload"),
+      of("vault"),
+      of("vault_folder"),
+      request.matter_id ?? null,
+      request.thread_id && UUID.test(request.thread_id) ? request.thread_id : null,
+    ],
+  );
+  return Boolean(rowCount);
 }
 
 /** Block ids whose file references name the document. */
@@ -485,6 +511,9 @@ export function createWorkflows(pool: pg.Pool, options: WorkflowsOptions): Workf
       }
       const issues: InputIssue[] = checkInputs(definition, request.inputs);
       if (issues.length > 0) return fail("INPUT_INVALID", issues);
+      // Said now: otherwise the run would quietly leave another matter's files out.
+      const other = await asApp(pool, principal, (db) => otherMatters(db, request));
+      if (other) return fail("MIXED_MATTERS");
       const started = await options.agentRuns.start(principal, {
         kind: "workflow",
         subject_id: id,

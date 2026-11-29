@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { createGateway } from "@legallabs/model-gateway";
 import { createLocalEngine } from "@legallabs/runs";
 import { CATALOGUE } from "@legallabs/workflows";
@@ -25,6 +25,8 @@ import {
   testPool,
   testThreads,
 } from "../test-db.js";
+import { newMatter } from "../test-model-policy.js";
+import { workflowFiles } from "./ports.js";
 import { createWorkflows, seedCatalogue } from "./workflows.js";
 
 const pool = testPool();
@@ -474,5 +476,45 @@ describe("embedded files", () => {
     }
     expect((await h.call(cookie, "DELETE", `/workflows/${one}/files/${docId}`)).status).toBe(204);
     expect((await h.call(cookie, "GET", `/workflows/${one}/files`)).body.files).toEqual([]);
+  });
+});
+
+describe("a matter's files in a workflow", () => {
+  it("run only under that matter, and are not read by another", async () => {
+    const who = await seedMember(pool);
+    const one = await newMatter(pool, who);
+    const two = await newMatter(pool, who);
+    const doc = async (matter: string | null) => {
+      const { rows } = await pool.query<{ id: string }>(
+        `insert into content.document (workspace_id, owner_id, name, mime, size, matter_id)
+         values ($1, $2, 'f', 'text/plain', 1, $3) returning id`,
+        [who.workspaceId, who.userId, matter],
+      );
+      const id = rows[0]?.id as string;
+      await pool.query(
+        `insert into content.document_version (workspace_id, document_id, sha256, created_by)
+         values ($1, $2, $3, $4)`,
+        [who.workspaceId, id, randomBytes(32), who.userId],
+      );
+      return id;
+    };
+    const theirs = await doc(one);
+    const free = await doc(null);
+    const read = async (matter_id: string | null, id: string) =>
+      (
+        await workflowFiles(pool).resolve(
+          {
+            owner_id: who.userId,
+            workspace_id: who.workspaceId,
+            matter_id,
+            thread_id: null,
+          } as never,
+          { kind: "upload", ref: id },
+        )
+      ).length;
+    expect(await read(one, theirs)).toBe(1);
+    expect(await read(two, theirs)).toBe(0);
+    expect(await read(null, theirs)).toBe(0);
+    expect(await read(two, free)).toBe(1);
   });
 });
