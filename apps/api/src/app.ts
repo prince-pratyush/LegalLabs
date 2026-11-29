@@ -513,7 +513,7 @@ export function createApp({
       // An open tab polls and reconnects on its own; none of that is the person using it.
       const passive =
         c.req.method === "GET" &&
-        (c.req.path.startsWith("/api/v1/notifications") || c.req.path.endsWith("/events"));
+        (c.req.path.startsWith("/api/v1/notifications") || /\/(events|sync)$/.test(c.req.path));
       const principal = token ? await auth.resolve(token, { passive }) : null;
       if (!principal) return c.json({ code: "UNAUTHENTICATED", message: "Sign in first." }, 401);
       // A guest is let into /api/v1/guest and nothing else: one rule here, not one per route.
