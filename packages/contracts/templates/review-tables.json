@@ -1,0 +1,2100 @@
+[
+  {
+    "key": "nda",
+    "name": "Non-disclosure agreements",
+    "description": "Starting columns for non-disclosure agreements. Not legal advice: have a lawyer check and adapt it before relying on it.",
+    "instructions": "Answer only from the document and cite the clause relied on. Where the document is silent, say so rather than assume a default position.",
+    "categories": ["Confidentiality"],
+    "columns": [
+      {
+        "key": "c1",
+        "label": "Parties",
+        "type": "free",
+        "prompt": "Name each party and its role in the document.",
+        "options": {
+          "max_words": 40
+        }
+      },
+      {
+        "key": "c2",
+        "label": "Effective date",
+        "type": "date",
+        "prompt": "The date the agreement takes effect.",
+        "options": {}
+      },
+      {
+        "key": "c3",
+        "label": "Direction",
+        "type": "classify",
+        "prompt": "Whose information is protected?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Mutual",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "One way",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Unclear",
+              "color": "yellow"
+            }
+          ]
+        }
+      },
+      {
+        "key": "c4",
+        "label": "Purpose",
+        "type": "free",
+        "prompt": "The purpose for which information may be used.",
+        "options": {
+          "max_words": 40
+        }
+      },
+      {
+        "key": "c5",
+        "label": "Confidential information",
+        "type": "free",
+        "prompt": "How confidential information is defined.",
+        "options": {
+          "max_words": 80
+        }
+      },
+      {
+        "key": "c6",
+        "label": "Exclusions",
+        "type": "free",
+        "prompt": "What is excluded from confidential information.",
+        "options": {
+          "max_words": 80
+        }
+      },
+      {
+        "key": "c7",
+        "label": "Confidentiality period",
+        "type": "number",
+        "prompt": "Years the obligations last after disclosure.",
+        "options": {
+          "unit": "years"
+        }
+      },
+      {
+        "key": "c8",
+        "label": "Return or destroy",
+        "type": "classify",
+        "prompt": "Must information be returned or destroyed on request?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Yes",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "No",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Unclear",
+              "color": "yellow"
+            }
+          ]
+        }
+      },
+      {
+        "key": "c9",
+        "label": "Non-solicit",
+        "type": "classify",
+        "prompt": "Is there a non-solicitation or non-compete obligation?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Yes",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "No",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Unclear",
+              "color": "yellow"
+            }
+          ]
+        }
+      },
+      {
+        "key": "c10",
+        "label": "Governing law",
+        "type": "free",
+        "prompt": "The governing law and the courts or arbitration chosen.",
+        "options": {
+          "max_words": 30
+        }
+      }
+    ]
+  },
+  {
+    "key": "services",
+    "name": "Services agreements",
+    "description": "Starting columns for services agreements. Not legal advice: have a lawyer check and adapt it before relying on it.",
+    "instructions": "Answer only from the document and cite the clause relied on. Where the document is silent, say so rather than assume a default position.",
+    "categories": ["Commercial contracts"],
+    "columns": [
+      {
+        "key": "c1",
+        "label": "Parties",
+        "type": "free",
+        "prompt": "Name each party and its role in the document.",
+        "options": {
+          "max_words": 40
+        }
+      },
+      {
+        "key": "c2",
+        "label": "Effective date",
+        "type": "date",
+        "prompt": "The date the agreement takes effect.",
+        "options": {}
+      },
+      {
+        "key": "c3",
+        "label": "Term and renewal",
+        "type": "free",
+        "prompt": "The initial term and how it renews.",
+        "options": {
+          "max_words": 50
+        }
+      },
+      {
+        "key": "c4",
+        "label": "Services",
+        "type": "free",
+        "prompt": "What is to be provided.",
+        "options": {
+          "max_words": 80
+        }
+      },
+      {
+        "key": "c5",
+        "label": "Fees and payment",
+        "type": "free",
+        "prompt": "How fees are set and when they are due.",
+        "options": {
+          "max_words": 60
+        }
+      },
+      {
+        "key": "c6",
+        "label": "Acceptance",
+        "type": "free",
+        "prompt": "How deliverables are accepted or rejected.",
+        "options": {
+          "max_words": 50
+        }
+      },
+      {
+        "key": "c7",
+        "label": "IP ownership",
+        "type": "free",
+        "prompt": "Who owns the deliverables and background IP.",
+        "options": {
+          "max_words": 60
+        }
+      },
+      {
+        "key": "c8",
+        "label": "Liability cap",
+        "type": "free",
+        "prompt": "The cap on liability, how it is calculated and what it excludes.",
+        "options": {
+          "max_words": 60
+        }
+      },
+      {
+        "key": "c9",
+        "label": "Termination rights",
+        "type": "free",
+        "prompt": "Who may terminate, and on what events.",
+        "options": {
+          "max_words": 80
+        }
+      },
+      {
+        "key": "c10",
+        "label": "Notice to end",
+        "type": "number",
+        "prompt": "Days of notice needed to end for convenience or stop renewal.",
+        "options": {
+          "unit": "days"
+        }
+      },
+      {
+        "key": "c11",
+        "label": "Assignment",
+        "type": "classify",
+        "prompt": "May a party assign the agreement without the other's consent?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Free",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "Consent needed",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Prohibited",
+              "color": "yellow"
+            },
+            {
+              "id": "o3",
+              "label": "Silent",
+              "color": "green"
+            }
+          ]
+        }
+      },
+      {
+        "key": "c12",
+        "label": "Governing law",
+        "type": "free",
+        "prompt": "The governing law and the courts or arbitration chosen.",
+        "options": {
+          "max_words": 30
+        }
+      }
+    ]
+  },
+  {
+    "key": "saas",
+    "name": "Software as a service subscriptions",
+    "description": "Starting columns for software as a service subscriptions. Not legal advice: have a lawyer check and adapt it before relying on it.",
+    "instructions": "Answer only from the document and cite the clause relied on. Where the document is silent, say so rather than assume a default position.",
+    "categories": ["Technology"],
+    "columns": [
+      {
+        "key": "c1",
+        "label": "Parties",
+        "type": "free",
+        "prompt": "Name each party and its role in the document.",
+        "options": {
+          "max_words": 40
+        }
+      },
+      {
+        "key": "c2",
+        "label": "Effective date",
+        "type": "date",
+        "prompt": "The date the agreement takes effect.",
+        "options": {}
+      },
+      {
+        "key": "c3",
+        "label": "Term and renewal",
+        "type": "free",
+        "prompt": "The initial term and how it renews.",
+        "options": {
+          "max_words": 50
+        }
+      },
+      {
+        "key": "c4",
+        "label": "Annual fees",
+        "type": "currency",
+        "prompt": "The annual subscription fee.",
+        "options": {}
+      },
+      {
+        "key": "c5",
+        "label": "Price increases",
+        "type": "free",
+        "prompt": "When and by how much fees may rise.",
+        "options": {
+          "max_words": 40
+        }
+      },
+      {
+        "key": "c6",
+        "label": "Service levels",
+        "type": "free",
+        "prompt": "Availability commitments and remedies.",
+        "options": {
+          "max_words": 60
+        }
+      },
+      {
+        "key": "c7",
+        "label": "Customer data",
+        "type": "free",
+        "prompt": "Ownership, use and return of customer data.",
+        "options": {
+          "max_words": 60
+        }
+      },
+      {
+        "key": "c8",
+        "label": "Training on data",
+        "type": "classify",
+        "prompt": "May the supplier use customer data to train models?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Yes",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "No",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Unclear",
+              "color": "yellow"
+            }
+          ]
+        }
+      },
+      {
+        "key": "c9",
+        "label": "Security",
+        "type": "free",
+        "prompt": "Security obligations and breach notice times.",
+        "options": {
+          "max_words": 60
+        }
+      },
+      {
+        "key": "c10",
+        "label": "Liability cap",
+        "type": "free",
+        "prompt": "The cap on liability, how it is calculated and what it excludes.",
+        "options": {
+          "max_words": 60
+        }
+      },
+      {
+        "key": "c11",
+        "label": "Notice to end",
+        "type": "number",
+        "prompt": "Days of notice needed to end for convenience or stop renewal.",
+        "options": {
+          "unit": "days"
+        }
+      },
+      {
+        "key": "c12",
+        "label": "Governing law",
+        "type": "free",
+        "prompt": "The governing law and the courts or arbitration chosen.",
+        "options": {
+          "max_words": 30
+        }
+      }
+    ]
+  },
+  {
+    "key": "licence",
+    "name": "Software and IP licences",
+    "description": "Starting columns for software and IP licences. Not legal advice: have a lawyer check and adapt it before relying on it.",
+    "instructions": "Answer only from the document and cite the clause relied on. Where the document is silent, say so rather than assume a default position.",
+    "categories": ["Technology"],
+    "columns": [
+      {
+        "key": "c1",
+        "label": "Parties",
+        "type": "free",
+        "prompt": "Name each party and its role in the document.",
+        "options": {
+          "max_words": 40
+        }
+      },
+      {
+        "key": "c2",
+        "label": "Effective date",
+        "type": "date",
+        "prompt": "The date the agreement takes effect.",
+        "options": {}
+      },
+      {
+        "key": "c3",
+        "label": "Licensed material",
+        "type": "free",
+        "prompt": "What is licensed.",
+        "options": {
+          "max_words": 40
+        }
+      },
+      {
+        "key": "c4",
+        "label": "Exclusivity",
+        "type": "classify",
+        "prompt": "Is the licence exclusive?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Exclusive",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "Non-exclusive",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Sole",
+              "color": "yellow"
+            },
+            {
+              "id": "o3",
+              "label": "Unclear",
+              "color": "green"
+            }
+          ]
+        }
+      },
+      {
+        "key": "c5",
+        "label": "Scope",
+        "type": "free",
+        "prompt": "Territory, field of use and user limits.",
+        "options": {
+          "max_words": 60
+        }
+      },
+      {
+        "key": "c6",
+        "label": "Fees and royalties",
+        "type": "free",
+        "prompt": "Licence fees and royalty terms.",
+        "options": {
+          "max_words": 60
+        }
+      },
+      {
+        "key": "c7",
+        "label": "Sublicensing",
+        "type": "classify",
+        "prompt": "May the licensee sublicense?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Yes",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "No",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Unclear",
+              "color": "yellow"
+            }
+          ]
+        }
+      },
+      {
+        "key": "c8",
+        "label": "Audit",
+        "type": "free",
+        "prompt": "The licensor's audit rights.",
+        "options": {
+          "max_words": 40
+        }
+      },
+      {
+        "key": "c9",
+        "label": "IP indemnity",
+        "type": "free",
+        "prompt": "Who indemnifies for infringement, and the limits.",
+        "options": {
+          "max_words": 60
+        }
+      },
+      {
+        "key": "c10",
+        "label": "Termination rights",
+        "type": "free",
+        "prompt": "Who may terminate, and on what events.",
+        "options": {
+          "max_words": 80
+        }
+      },
+      {
+        "key": "c11",
+        "label": "Assignment",
+        "type": "classify",
+        "prompt": "May a party assign the agreement without the other's consent?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Free",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "Consent needed",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Prohibited",
+              "color": "yellow"
+            },
+            {
+              "id": "o3",
+              "label": "Silent",
+              "color": "green"
+            }
+          ]
+        }
+      },
+      {
+        "key": "c12",
+        "label": "Governing law",
+        "type": "free",
+        "prompt": "The governing law and the courts or arbitration chosen.",
+        "options": {
+          "max_words": 30
+        }
+      }
+    ]
+  },
+  {
+    "key": "dpa",
+    "name": "Data processing agreements",
+    "description": "Starting columns for data processing agreements. Not legal advice: have a lawyer check and adapt it before relying on it.",
+    "instructions": "Answer only from the document and cite the clause relied on. Where the document is silent, say so rather than assume a default position.",
+    "categories": ["Privacy"],
+    "columns": [
+      {
+        "key": "c1",
+        "label": "Parties",
+        "type": "free",
+        "prompt": "Name each party and its role in the document.",
+        "options": {
+          "max_words": 40
+        }
+      },
+      {
+        "key": "c2",
+        "label": "Roles",
+        "type": "classify",
+        "prompt": "The roles of the parties.",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Controller to processor",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "Joint controllers",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Processor to sub-processor",
+              "color": "yellow"
+            },
+            {
+              "id": "o3",
+              "label": "Unclear",
+              "color": "green"
+            }
+          ]
+        }
+      },
+      {
+        "key": "c3",
+        "label": "Data and subjects",
+        "type": "free",
+        "prompt": "Categories of personal data and data subjects.",
+        "options": {
+          "max_words": 60
+        }
+      },
+      {
+        "key": "c4",
+        "label": "Sub-processors",
+        "type": "free",
+        "prompt": "Rules for appointing sub-processors and objecting.",
+        "options": {
+          "max_words": 60
+        }
+      },
+      {
+        "key": "c5",
+        "label": "Breach notice",
+        "type": "number",
+        "prompt": "Hours allowed to notify a personal data breach.",
+        "options": {
+          "unit": "hours"
+        }
+      },
+      {
+        "key": "c6",
+        "label": "Transfers",
+        "type": "free",
+        "prompt": "Where data may be transferred and on what safeguards.",
+        "options": {
+          "max_words": 60
+        }
+      },
+      {
+        "key": "c7",
+        "label": "Audit",
+        "type": "free",
+        "prompt": "Audit and information rights.",
+        "options": {
+          "max_words": 40
+        }
+      },
+      {
+        "key": "c8",
+        "label": "Deletion or return",
+        "type": "free",
+        "prompt": "What happens to data at the end.",
+        "options": {
+          "max_words": 40
+        }
+      },
+      {
+        "key": "c9",
+        "label": "Liability cap",
+        "type": "free",
+        "prompt": "The cap on liability, how it is calculated and what it excludes.",
+        "options": {
+          "max_words": 60
+        }
+      },
+      {
+        "key": "c10",
+        "label": "Governing law",
+        "type": "free",
+        "prompt": "The governing law and the courts or arbitration chosen.",
+        "options": {
+          "max_words": 30
+        }
+      }
+    ]
+  },
+  {
+    "key": "employment",
+    "name": "Employment agreements",
+    "description": "Starting columns for employment agreements. Not legal advice: have a lawyer check and adapt it before relying on it.",
+    "instructions": "Answer only from the document and cite the clause relied on. Where the document is silent, say so rather than assume a default position.",
+    "categories": ["Employment"],
+    "columns": [
+      {
+        "key": "c1",
+        "label": "Employee and employer",
+        "type": "free",
+        "prompt": "The employee, the employer and the position.",
+        "options": {
+          "max_words": 30
+        }
+      },
+      {
+        "key": "c2",
+        "label": "Start date",
+        "type": "date",
+        "prompt": "When employment starts.",
+        "options": {}
+      },
+      {
+        "key": "c3",
+        "label": "Base salary",
+        "type": "currency",
+        "prompt": "Annual base salary.",
+        "options": {}
+      },
+      {
+        "key": "c4",
+        "label": "Bonus and equity",
+        "type": "free",
+        "prompt": "Bonus, commission and equity entitlements.",
+        "options": {
+          "max_words": 50
+        }
+      },
+      {
+        "key": "c5",
+        "label": "Probation",
+        "type": "number",
+        "prompt": "Length of probation in months.",
+        "options": {
+          "unit": "months"
+        }
+      },
+      {
+        "key": "c6",
+        "label": "Notice period",
+        "type": "number",
+        "prompt": "Weeks of notice to end employment.",
+        "options": {
+          "unit": "weeks"
+        }
+      },
+      {
+        "key": "c7",
+        "label": "Restraints",
+        "type": "free",
+        "prompt": "Non-compete and non-solicit restraints, with duration and area.",
+        "options": {
+          "max_words": 60
+        }
+      },
+      {
+        "key": "c8",
+        "label": "IP assigned",
+        "type": "classify",
+        "prompt": "Does the employee assign work product to the employer?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Yes",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "No",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Unclear",
+              "color": "yellow"
+            }
+          ]
+        }
+      },
+      {
+        "key": "c9",
+        "label": "Leave",
+        "type": "free",
+        "prompt": "Leave entitlements stated.",
+        "options": {
+          "max_words": 40
+        }
+      },
+      {
+        "key": "c10",
+        "label": "Governing law",
+        "type": "free",
+        "prompt": "The governing law and the courts or arbitration chosen.",
+        "options": {
+          "max_words": 30
+        }
+      }
+    ]
+  },
+  {
+    "key": "lease",
+    "name": "Commercial leases",
+    "description": "Starting columns for commercial leases. Not legal advice: have a lawyer check and adapt it before relying on it.",
+    "instructions": "Answer only from the document and cite the clause relied on. Where the document is silent, say so rather than assume a default position.",
+    "categories": ["Property"],
+    "columns": [
+      {
+        "key": "c1",
+        "label": "Landlord and tenant",
+        "type": "free",
+        "prompt": "The parties and any guarantor.",
+        "options": {
+          "max_words": 40
+        }
+      },
+      {
+        "key": "c2",
+        "label": "Premises",
+        "type": "free",
+        "prompt": "The premises and permitted use.",
+        "options": {
+          "max_words": 40
+        }
+      },
+      {
+        "key": "c3",
+        "label": "Commencement",
+        "type": "date",
+        "prompt": "When the term starts.",
+        "options": {}
+      },
+      {
+        "key": "c4",
+        "label": "Expiry",
+        "type": "date",
+        "prompt": "When the term ends.",
+        "options": {}
+      },
+      {
+        "key": "c5",
+        "label": "Rent",
+        "type": "currency",
+        "prompt": "Annual base rent.",
+        "options": {}
+      },
+      {
+        "key": "c6",
+        "label": "Rent review",
+        "type": "free",
+        "prompt": "How and when rent is reviewed.",
+        "options": {
+          "max_words": 50
+        }
+      },
+      {
+        "key": "c7",
+        "label": "Options",
+        "type": "free",
+        "prompt": "Options to renew, expand or buy, and notice windows.",
+        "options": {
+          "max_words": 50
+        }
+      },
+      {
+        "key": "c8",
+        "label": "Outgoings",
+        "type": "free",
+        "prompt": "Outgoings or operating costs the tenant pays.",
+        "options": {
+          "max_words": 50
+        }
+      },
+      {
+        "key": "c9",
+        "label": "Make good",
+        "type": "free",
+        "prompt": "Repair and reinstatement obligations.",
+        "options": {
+          "max_words": 50
+        }
+      },
+      {
+        "key": "c10",
+        "label": "Security",
+        "type": "currency",
+        "prompt": "Bond or bank guarantee amount.",
+        "options": {}
+      },
+      {
+        "key": "c11",
+        "label": "Assignment",
+        "type": "classify",
+        "prompt": "May a party assign the agreement without the other's consent?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Free",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "Consent needed",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Prohibited",
+              "color": "yellow"
+            },
+            {
+              "id": "o3",
+              "label": "Silent",
+              "color": "green"
+            }
+          ]
+        }
+      },
+      {
+        "key": "c12",
+        "label": "Change of control",
+        "type": "classify",
+        "prompt": "Does a change of control of a party need consent or give a right to terminate?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Yes",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "No",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Unclear",
+              "color": "yellow"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "key": "supply",
+    "name": "Supply agreements",
+    "description": "Starting columns for supply agreements. Not legal advice: have a lawyer check and adapt it before relying on it.",
+    "instructions": "Answer only from the document and cite the clause relied on. Where the document is silent, say so rather than assume a default position.",
+    "categories": ["Commercial contracts"],
+    "columns": [
+      {
+        "key": "c1",
+        "label": "Parties",
+        "type": "free",
+        "prompt": "Name each party and its role in the document.",
+        "options": {
+          "max_words": 40
+        }
+      },
+      {
+        "key": "c2",
+        "label": "Effective date",
+        "type": "date",
+        "prompt": "The date the agreement takes effect.",
+        "options": {}
+      },
+      {
+        "key": "c3",
+        "label": "Term and renewal",
+        "type": "free",
+        "prompt": "The initial term and how it renews.",
+        "options": {
+          "max_words": 50
+        }
+      },
+      {
+        "key": "c4",
+        "label": "Goods",
+        "type": "free",
+        "prompt": "What is supplied.",
+        "options": {
+          "max_words": 40
+        }
+      },
+      {
+        "key": "c5",
+        "label": "Price",
+        "type": "free",
+        "prompt": "Pricing and adjustment.",
+        "options": {
+          "max_words": 50
+        }
+      },
+      {
+        "key": "c6",
+        "label": "Volumes",
+        "type": "free",
+        "prompt": "Minimum purchase or supply commitments and shortfall remedies.",
+        "options": {
+          "max_words": 60
+        }
+      },
+      {
+        "key": "c7",
+        "label": "Delivery and risk",
+        "type": "free",
+        "prompt": "Delivery terms and when risk and title pass.",
+        "options": {
+          "max_words": 50
+        }
+      },
+      {
+        "key": "c8",
+        "label": "Warranties",
+        "type": "free",
+        "prompt": "Product warranties and their duration.",
+        "options": {
+          "max_words": 60
+        }
+      },
+      {
+        "key": "c9",
+        "label": "Exclusivity",
+        "type": "classify",
+        "prompt": "Is either party bound to deal only with the other?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Yes",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "No",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Unclear",
+              "color": "yellow"
+            }
+          ]
+        }
+      },
+      {
+        "key": "c10",
+        "label": "Liability cap",
+        "type": "free",
+        "prompt": "The cap on liability, how it is calculated and what it excludes.",
+        "options": {
+          "max_words": 60
+        }
+      },
+      {
+        "key": "c11",
+        "label": "Termination rights",
+        "type": "free",
+        "prompt": "Who may terminate, and on what events.",
+        "options": {
+          "max_words": 80
+        }
+      },
+      {
+        "key": "c12",
+        "label": "Change of control",
+        "type": "classify",
+        "prompt": "Does a change of control of a party need consent or give a right to terminate?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Yes",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "No",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Unclear",
+              "color": "yellow"
+            }
+          ]
+        }
+      },
+      {
+        "key": "c13",
+        "label": "Governing law",
+        "type": "free",
+        "prompt": "The governing law and the courts or arbitration chosen.",
+        "options": {
+          "max_words": 30
+        }
+      }
+    ]
+  },
+  {
+    "key": "distribution",
+    "name": "Distribution and reseller agreements",
+    "description": "Starting columns for distribution and reseller agreements. Not legal advice: have a lawyer check and adapt it before relying on it.",
+    "instructions": "Answer only from the document and cite the clause relied on. Where the document is silent, say so rather than assume a default position.",
+    "categories": ["Commercial contracts"],
+    "columns": [
+      {
+        "key": "c1",
+        "label": "Parties",
+        "type": "free",
+        "prompt": "Name each party and its role in the document.",
+        "options": {
+          "max_words": 40
+        }
+      },
+      {
+        "key": "c2",
+        "label": "Effective date",
+        "type": "date",
+        "prompt": "The date the agreement takes effect.",
+        "options": {}
+      },
+      {
+        "key": "c3",
+        "label": "Term and renewal",
+        "type": "free",
+        "prompt": "The initial term and how it renews.",
+        "options": {
+          "max_words": 50
+        }
+      },
+      {
+        "key": "c4",
+        "label": "Products and territory",
+        "type": "free",
+        "prompt": "Products covered and the territory.",
+        "options": {
+          "max_words": 50
+        }
+      },
+      {
+        "key": "c5",
+        "label": "Exclusivity",
+        "type": "classify",
+        "prompt": "Is the appointment exclusive?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Exclusive",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "Non-exclusive",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Sole",
+              "color": "yellow"
+            },
+            {
+              "id": "o3",
+              "label": "Unclear",
+              "color": "green"
+            }
+          ]
+        }
+      },
+      {
+        "key": "c6",
+        "label": "Targets",
+        "type": "free",
+        "prompt": "Sales targets and consequences of missing them.",
+        "options": {
+          "max_words": 50
+        }
+      },
+      {
+        "key": "c7",
+        "label": "Pricing",
+        "type": "free",
+        "prompt": "Discounts, margins and any resale price terms.",
+        "options": {
+          "max_words": 50
+        }
+      },
+      {
+        "key": "c8",
+        "label": "After termination",
+        "type": "free",
+        "prompt": "Stock, customers and compensation after the end.",
+        "options": {
+          "max_words": 60
+        }
+      },
+      {
+        "key": "c9",
+        "label": "Termination rights",
+        "type": "free",
+        "prompt": "Who may terminate, and on what events.",
+        "options": {
+          "max_words": 80
+        }
+      },
+      {
+        "key": "c10",
+        "label": "Notice to end",
+        "type": "number",
+        "prompt": "Days of notice needed to end for convenience or stop renewal.",
+        "options": {
+          "unit": "days"
+        }
+      },
+      {
+        "key": "c11",
+        "label": "Governing law",
+        "type": "free",
+        "prompt": "The governing law and the courts or arbitration chosen.",
+        "options": {
+          "max_words": 30
+        }
+      }
+    ]
+  },
+  {
+    "key": "facility",
+    "name": "Loan and facility agreements",
+    "description": "Starting columns for loan and facility agreements. Not legal advice: have a lawyer check and adapt it before relying on it.",
+    "instructions": "Answer only from the document and cite the clause relied on. Where the document is silent, say so rather than assume a default position.",
+    "categories": ["Banking and finance"],
+    "columns": [
+      {
+        "key": "c1",
+        "label": "Borrower and lenders",
+        "type": "free",
+        "prompt": "Borrowers, guarantors and lenders.",
+        "options": {
+          "max_words": 50
+        }
+      },
+      {
+        "key": "c2",
+        "label": "Facility amount",
+        "type": "currency",
+        "prompt": "Total commitments.",
+        "options": {}
+      },
+      {
+        "key": "c3",
+        "label": "Maturity",
+        "type": "date",
+        "prompt": "Final repayment date.",
+        "options": {}
+      },
+      {
+        "key": "c4",
+        "label": "Interest",
+        "type": "free",
+        "prompt": "Rate, margin and default interest.",
+        "options": {
+          "max_words": 50
+        }
+      },
+      {
+        "key": "c5",
+        "label": "Financial covenants",
+        "type": "free",
+        "prompt": "Each financial covenant and its level.",
+        "options": {
+          "max_words": 80
+        }
+      },
+      {
+        "key": "c6",
+        "label": "Security",
+        "type": "free",
+        "prompt": "Security and guarantees given.",
+        "options": {
+          "max_words": 60
+        }
+      },
+      {
+        "key": "c7",
+        "label": "Events of default",
+        "type": "free",
+        "prompt": "The main events of default and grace periods.",
+        "options": {
+          "max_words": 80
+        }
+      },
+      {
+        "key": "c8",
+        "label": "Prepayment",
+        "type": "free",
+        "prompt": "Mandatory and voluntary prepayment terms and fees.",
+        "options": {
+          "max_words": 60
+        }
+      },
+      {
+        "key": "c9",
+        "label": "Change of control",
+        "type": "classify",
+        "prompt": "Does a change of control of a party need consent or give a right to terminate?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Yes",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "No",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Unclear",
+              "color": "yellow"
+            }
+          ]
+        }
+      },
+      {
+        "key": "c10",
+        "label": "Assignment",
+        "type": "classify",
+        "prompt": "May a party assign the agreement without the other's consent?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Free",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "Consent needed",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Prohibited",
+              "color": "yellow"
+            },
+            {
+              "id": "o3",
+              "label": "Silent",
+              "color": "green"
+            }
+          ]
+        }
+      },
+      {
+        "key": "c11",
+        "label": "Governing law",
+        "type": "free",
+        "prompt": "The governing law and the courts or arbitration chosen.",
+        "options": {
+          "max_words": 30
+        }
+      }
+    ]
+  },
+  {
+    "key": "sale",
+    "name": "Share and asset sale agreements",
+    "description": "Starting columns for share and asset sale agreements. Not legal advice: have a lawyer check and adapt it before relying on it.",
+    "instructions": "Answer only from the document and cite the clause relied on. Where the document is silent, say so rather than assume a default position.",
+    "categories": ["Mergers and acquisitions"],
+    "columns": [
+      {
+        "key": "c1",
+        "label": "Parties",
+        "type": "free",
+        "prompt": "Name each party and its role in the document.",
+        "options": {
+          "max_words": 40
+        }
+      },
+      {
+        "key": "c2",
+        "label": "Signing date",
+        "type": "date",
+        "prompt": "When the agreement was signed.",
+        "options": {}
+      },
+      {
+        "key": "c3",
+        "label": "What is sold",
+        "type": "free",
+        "prompt": "Shares or assets being sold.",
+        "options": {
+          "max_words": 40
+        }
+      },
+      {
+        "key": "c4",
+        "label": "Purchase price",
+        "type": "currency",
+        "prompt": "Headline purchase price.",
+        "options": {}
+      },
+      {
+        "key": "c5",
+        "label": "Price adjustment",
+        "type": "free",
+        "prompt": "Completion accounts, locked box or earn-out terms.",
+        "options": {
+          "max_words": 60
+        }
+      },
+      {
+        "key": "c6",
+        "label": "Conditions",
+        "type": "free",
+        "prompt": "Conditions precedent and long stop date.",
+        "options": {
+          "max_words": 60
+        }
+      },
+      {
+        "key": "c7",
+        "label": "Warranty limits",
+        "type": "free",
+        "prompt": "Time limits, caps and thresholds on warranty claims.",
+        "options": {
+          "max_words": 60
+        }
+      },
+      {
+        "key": "c8",
+        "label": "Restraints",
+        "type": "free",
+        "prompt": "Seller restraints after completion.",
+        "options": {
+          "max_words": 50
+        }
+      },
+      {
+        "key": "c9",
+        "label": "Termination",
+        "type": "free",
+        "prompt": "Rights to terminate before completion.",
+        "options": {
+          "max_words": 50
+        }
+      },
+      {
+        "key": "c10",
+        "label": "Governing law",
+        "type": "free",
+        "prompt": "The governing law and the courts or arbitration chosen.",
+        "options": {
+          "max_words": 30
+        }
+      }
+    ]
+  },
+  {
+    "key": "consents",
+    "name": "Due diligence: consents and control",
+    "description": "Starting columns for due diligence: consents and control. Not legal advice: have a lawyer check and adapt it before relying on it.",
+    "instructions": "Answer only from the document and cite the clause relied on. Where the document is silent, say so rather than assume a default position.",
+    "categories": ["Mergers and acquisitions"],
+    "columns": [
+      {
+        "key": "c1",
+        "label": "Parties",
+        "type": "free",
+        "prompt": "Name each party and its role in the document.",
+        "options": {
+          "max_words": 40
+        }
+      },
+      {
+        "key": "c2",
+        "label": "Contract type",
+        "type": "free",
+        "prompt": "What kind of contract this is.",
+        "options": {
+          "max_words": 15
+        }
+      },
+      {
+        "key": "c3",
+        "label": "Term and renewal",
+        "type": "free",
+        "prompt": "The initial term and how it renews.",
+        "options": {
+          "max_words": 50
+        }
+      },
+      {
+        "key": "c4",
+        "label": "Change of control",
+        "type": "classify",
+        "prompt": "Does a change of control of a party need consent or give a right to terminate?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Yes",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "No",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Unclear",
+              "color": "yellow"
+            }
+          ]
+        }
+      },
+      {
+        "key": "c5",
+        "label": "Assignment",
+        "type": "classify",
+        "prompt": "May a party assign the agreement without the other's consent?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Free",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "Consent needed",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Prohibited",
+              "color": "yellow"
+            },
+            {
+              "id": "o3",
+              "label": "Silent",
+              "color": "green"
+            }
+          ]
+        }
+      },
+      {
+        "key": "c6",
+        "label": "Exclusivity",
+        "type": "classify",
+        "prompt": "Does the contract impose exclusivity or a non-compete?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Yes",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "No",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Unclear",
+              "color": "yellow"
+            }
+          ]
+        }
+      },
+      {
+        "key": "c7",
+        "label": "Most favoured terms",
+        "type": "classify",
+        "prompt": "Is there a most favoured customer or pricing clause?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Yes",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "No",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Unclear",
+              "color": "yellow"
+            }
+          ]
+        }
+      },
+      {
+        "key": "c8",
+        "label": "Notice to end",
+        "type": "number",
+        "prompt": "Days of notice needed to end for convenience or stop renewal.",
+        "options": {
+          "unit": "days"
+        }
+      },
+      {
+        "key": "c9",
+        "label": "Liability cap",
+        "type": "free",
+        "prompt": "The cap on liability, how it is calculated and what it excludes.",
+        "options": {
+          "max_words": 60
+        }
+      },
+      {
+        "key": "c10",
+        "label": "Action needed",
+        "type": "free",
+        "prompt": "Consents or notices a sale would need, with the clause.",
+        "options": {
+          "max_words": 60
+        }
+      }
+    ]
+  },
+  {
+    "key": "ip-assignment",
+    "name": "IP assignment deeds",
+    "description": "Starting columns for iP assignment deeds. Not legal advice: have a lawyer check and adapt it before relying on it.",
+    "instructions": "Answer only from the document and cite the clause relied on. Where the document is silent, say so rather than assume a default position.",
+    "categories": ["Intellectual property"],
+    "columns": [
+      {
+        "key": "c1",
+        "label": "Assignor and assignee",
+        "type": "free",
+        "prompt": "Who assigns to whom.",
+        "options": {
+          "max_words": 30
+        }
+      },
+      {
+        "key": "c2",
+        "label": "Effective date",
+        "type": "date",
+        "prompt": "The date the agreement takes effect.",
+        "options": {}
+      },
+      {
+        "key": "c3",
+        "label": "Rights assigned",
+        "type": "free",
+        "prompt": "The rights and works assigned.",
+        "options": {
+          "max_words": 60
+        }
+      },
+      {
+        "key": "c4",
+        "label": "Present or future",
+        "type": "classify",
+        "prompt": "What is assigned?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Present only",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "Present and future",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Agreement to assign",
+              "color": "yellow"
+            },
+            {
+              "id": "o3",
+              "label": "Unclear",
+              "color": "green"
+            }
+          ]
+        }
+      },
+      {
+        "key": "c5",
+        "label": "Consideration",
+        "type": "currency",
+        "prompt": "Amount paid for the assignment.",
+        "options": {}
+      },
+      {
+        "key": "c6",
+        "label": "Moral rights",
+        "type": "classify",
+        "prompt": "Are moral rights waived or consented?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Yes",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "No",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Unclear",
+              "color": "yellow"
+            }
+          ]
+        }
+      },
+      {
+        "key": "c7",
+        "label": "Further assurance",
+        "type": "classify",
+        "prompt": "Must the assignor sign further documents?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Yes",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "No",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Unclear",
+              "color": "yellow"
+            }
+          ]
+        }
+      },
+      {
+        "key": "c8",
+        "label": "Warranties",
+        "type": "free",
+        "prompt": "Title and non-infringement warranties.",
+        "options": {
+          "max_words": 50
+        }
+      },
+      {
+        "key": "c9",
+        "label": "Governing law",
+        "type": "free",
+        "prompt": "The governing law and the courts or arbitration chosen.",
+        "options": {
+          "max_words": 30
+        }
+      }
+    ]
+  },
+  {
+    "key": "chronology",
+    "name": "Litigation documents for a chronology",
+    "description": "Starting columns for litigation documents for a chronology. Not legal advice: have a lawyer check and adapt it before relying on it.",
+    "instructions": "Answer only from the document and cite the clause relied on. Where the document is silent, say so rather than assume a default position.",
+    "categories": ["Disputes"],
+    "columns": [
+      {
+        "key": "c1",
+        "label": "Document date",
+        "type": "date",
+        "prompt": "The date of the document.",
+        "options": {}
+      },
+      {
+        "key": "c2",
+        "label": "Document type",
+        "type": "free",
+        "prompt": "Letter, email, filing, minute or other.",
+        "options": {
+          "max_words": 15
+        }
+      },
+      {
+        "key": "c3",
+        "label": "Author and recipients",
+        "type": "free",
+        "prompt": "Who wrote it and who received it.",
+        "options": {
+          "max_words": 40
+        }
+      },
+      {
+        "key": "c4",
+        "label": "Events described",
+        "type": "free",
+        "prompt": "The events it records, with their dates.",
+        "options": {
+          "max_words": 120
+        }
+      },
+      {
+        "key": "c5",
+        "label": "Key passage",
+        "type": "verbatim",
+        "prompt": "Quote the single most important passage.",
+        "options": {}
+      },
+      {
+        "key": "c6",
+        "label": "Admission",
+        "type": "classify",
+        "prompt": "Does it contain an apparent admission by any party?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Yes",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "No",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Unclear",
+              "color": "yellow"
+            }
+          ]
+        }
+      },
+      {
+        "key": "c7",
+        "label": "Privilege",
+        "type": "classify",
+        "prompt": "Does it appear privileged?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Likely",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "Possibly",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Unlikely",
+              "color": "yellow"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "key": "judgments",
+    "name": "Case law digest",
+    "description": "Starting columns for case law digest. Not legal advice: have a lawyer check and adapt it before relying on it.",
+    "instructions": "Answer only from the document and cite the clause relied on. Where the document is silent, say so rather than assume a default position.",
+    "categories": ["Research"],
+    "columns": [
+      {
+        "key": "c1",
+        "label": "Case and court",
+        "type": "free",
+        "prompt": "Case name, citation and court.",
+        "options": {
+          "max_words": 30
+        }
+      },
+      {
+        "key": "c2",
+        "label": "Decided",
+        "type": "date",
+        "prompt": "Date of the decision.",
+        "options": {}
+      },
+      {
+        "key": "c3",
+        "label": "Issues",
+        "type": "free",
+        "prompt": "The issues decided.",
+        "options": {
+          "max_words": 60
+        }
+      },
+      {
+        "key": "c4",
+        "label": "Holding",
+        "type": "free",
+        "prompt": "What the court held on each issue.",
+        "options": {
+          "max_words": 120
+        }
+      },
+      {
+        "key": "c5",
+        "label": "Key passage",
+        "type": "verbatim",
+        "prompt": "Quote the passage stating the principle.",
+        "options": {}
+      },
+      {
+        "key": "c6",
+        "label": "Outcome",
+        "type": "classify",
+        "prompt": "Who succeeded?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Claimant or appellant",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "Defendant or respondent",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Mixed",
+              "color": "yellow"
+            },
+            {
+              "id": "o3",
+              "label": "Procedural only",
+              "color": "green"
+            }
+          ]
+        }
+      },
+      {
+        "key": "c7",
+        "label": "Orders",
+        "type": "free",
+        "prompt": "The orders made, including costs.",
+        "options": {
+          "max_words": 50
+        }
+      }
+    ]
+  },
+  {
+    "key": "insurance",
+    "name": "Insurance policies",
+    "description": "Starting columns for insurance policies. Not legal advice: have a lawyer check and adapt it before relying on it.",
+    "instructions": "Answer only from the document and cite the clause relied on. Where the document is silent, say so rather than assume a default position.",
+    "categories": ["Insurance"],
+    "columns": [
+      {
+        "key": "c1",
+        "label": "Insurer and insured",
+        "type": "free",
+        "prompt": "The insurer and named insureds.",
+        "options": {
+          "max_words": 30
+        }
+      },
+      {
+        "key": "c2",
+        "label": "Policy type",
+        "type": "free",
+        "prompt": "The kind of cover.",
+        "options": {
+          "max_words": 15
+        }
+      },
+      {
+        "key": "c3",
+        "label": "Starts",
+        "type": "date",
+        "prompt": "Start of the policy period.",
+        "options": {}
+      },
+      {
+        "key": "c4",
+        "label": "Ends",
+        "type": "date",
+        "prompt": "End of the policy period.",
+        "options": {}
+      },
+      {
+        "key": "c5",
+        "label": "Limit",
+        "type": "currency",
+        "prompt": "Limit of liability.",
+        "options": {}
+      },
+      {
+        "key": "c6",
+        "label": "Deductible",
+        "type": "currency",
+        "prompt": "Deductible or excess.",
+        "options": {}
+      },
+      {
+        "key": "c7",
+        "label": "Trigger",
+        "type": "classify",
+        "prompt": "What triggers cover?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Claims made",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "Occurrence",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Unclear",
+              "color": "yellow"
+            }
+          ]
+        }
+      },
+      {
+        "key": "c8",
+        "label": "Exclusions",
+        "type": "free",
+        "prompt": "The exclusions most likely to matter.",
+        "options": {
+          "max_words": 80
+        }
+      },
+      {
+        "key": "c9",
+        "label": "Notification",
+        "type": "free",
+        "prompt": "How and when claims must be notified.",
+        "options": {
+          "max_words": 50
+        }
+      },
+      {
+        "key": "c10",
+        "label": "Change of control",
+        "type": "classify",
+        "prompt": "Does a change of control of a party need consent or give a right to terminate?",
+        "options": {
+          "options": [
+            {
+              "id": "o0",
+              "label": "Yes",
+              "color": "red"
+            },
+            {
+              "id": "o1",
+              "label": "No",
+              "color": "orange"
+            },
+            {
+              "id": "o2",
+              "label": "Unclear",
+              "color": "yellow"
+            }
+          ]
+        }
+      }
+    ]
+  }
+]

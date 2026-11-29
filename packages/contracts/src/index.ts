@@ -47,6 +47,7 @@ export {
   StepStatus,
 } from "./agent-run.js";
 export { AuditAction, AuditActorType, auditActions } from "./audit.js";
+export { BUILTIN_TEMPLATES, type BuiltinTemplate } from "./builtin-templates.js";
 export {
   AssignmentRule,
   CI_LIMITS,

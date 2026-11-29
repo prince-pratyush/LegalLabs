@@ -13,6 +13,7 @@
   "files": [
     "dist",
     "playbooks",
+    "templates",
     "LICENSE"
   ],
   "scripts": {

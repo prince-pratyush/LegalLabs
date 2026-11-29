@@ -239,3 +239,9 @@ Change these only to use a service of your own, by editing the compose file.
 - Encryption between containers, a KMS, signed images.
 - The Office add-in panes are served under `/addin/` and `/outlook/`; installing their
   manifests in Microsoft 365 has not been tried against this bundle.
+
+## Next
+
+Hand administrators [the administrator guide](../guides/admin.md), users
+[the user guide](../guides/user.md) and your champion [the checklist](../guides/champion.md).
+

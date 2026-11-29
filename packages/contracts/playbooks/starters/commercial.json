@@ -1,0 +1,211 @@
+{
+  "name": "Starter commercial agreement playbook",
+  "contract_type": "Commercial agreement",
+  "guidance": "NOT LEGAL ADVICE. This starter has not been reviewed by a lawyer: have one check and adapt every position before relying on it.\n\nOrientation: for an in-house team reviewing a general commercial agreement (supply of goods or services, reseller or similar) on the counterparty's paper, where we are the customer. Standard positions are what we ask for first. Fallbacks can be accepted without escalation, most preferred first. Anything matching the unacceptable line is escalated to the playbook owner.\n\nJurisdictions: written with agreements governed by US (state), EU member state, English or Australian law in mind. Statutes on unfair terms, consumer guarantees, limitation of liability and restraint of trade differ, so confirm the effect under the governing law.",
+  "rules": [
+    {
+      "title": "Scope and specification",
+      "standard_position": "What is supplied is described in a specification attached to the agreement, with measurable acceptance criteria.",
+      "fallbacks": [
+        "A short description now, with a specification agreed in writing before any charge is due."
+      ],
+      "unacceptable": "Scope that the supplier may change on its own, or that refers only to a web page it controls.",
+      "guidance": "Check that every deliverable we are paying for appears in the document itself.",
+      "flag": false,
+      "actions": [],
+      "sample_language": "The Supplier must supply the Deliverables described in the Specification."
+    },
+    {
+      "title": "Price and price changes",
+      "standard_position": "Prices are fixed for the initial term and include all charges except stated taxes.",
+      "fallbacks": [
+        "One increase a year on 60 days' notice, capped at a published index, with a right to end if we reject it."
+      ],
+      "unacceptable": "Increases at the supplier's discretion without a cap or exit right.",
+      "guidance": "Look for pass-through costs and surcharges that undo a fixed price.",
+      "flag": true,
+      "actions": [],
+      "sample_language": "Prices are fixed for the Initial Term. No other charge applies unless agreed in writing."
+    },
+    {
+      "title": "Payment terms",
+      "standard_position": "Payment 30 days after a correct invoice, with a right to withhold disputed amounts in good faith.",
+      "fallbacks": [
+        "Payment 14 days after invoice where a discount or supply assurance is given in return."
+      ],
+      "unacceptable": "Payment in advance of delivery without security, or suspension of supply over a disputed amount.",
+      "guidance": "Interest on late payment should be modest and apply only to undisputed sums.",
+      "flag": false,
+      "actions": [],
+      "sample_language": "The Customer will pay undisputed amounts within 30 days after receiving a correct invoice."
+    },
+    {
+      "title": "Delivery and delay",
+      "standard_position": "Delivery dates are binding, with notice of expected delay and a remedy for lateness.",
+      "fallbacks": [
+        "Estimated dates with a long stop date after which we may cancel without charge."
+      ],
+      "unacceptable": "Dates stated to be indicative only, with no remedy at all.",
+      "guidance": "Say what happens to payment and cancellation when a date is missed.",
+      "flag": false,
+      "actions": [],
+      "sample_language": "Time is of the essence for the dates in the Specification."
+    },
+    {
+      "title": "Acceptance",
+      "standard_position": "Deliverables are accepted only after testing against the acceptance criteria, with a fixed review period.",
+      "fallbacks": ["Deemed acceptance after 15 business days without a written rejection."],
+      "unacceptable": "Acceptance on delivery or on first use, with no right to reject.",
+      "guidance": "Deemed acceptance should never remove warranty rights.",
+      "flag": false,
+      "actions": [],
+      "sample_language": "Acceptance occurs when the Customer confirms in writing that the acceptance criteria are met."
+    },
+    {
+      "title": "Title and risk",
+      "standard_position": "Title passes on delivery or payment, whichever is first; risk passes on delivery to our premises.",
+      "fallbacks": ["Title passes on payment, with risk still passing only on delivery."],
+      "unacceptable": "Risk passing before delivery, or title retention that lets the supplier enter our premises freely.",
+      "guidance": "Check consistency with any delivery term such as an Incoterm.",
+      "flag": false,
+      "actions": [],
+      "sample_language": "Risk passes to the Customer on delivery to the delivery address."
+    },
+    {
+      "title": "Warranties",
+      "standard_position": "Goods and services conform to the specification, are of acceptable quality and fit for the stated purpose, for 12 months.",
+      "fallbacks": ["A 6 month warranty with repair, replacement or refund at our choice."],
+      "unacceptable": "All warranties excluded, or goods supplied as is.",
+      "guidance": "Statutory guarantees may apply regardless and may not be excludable.",
+      "flag": true,
+      "actions": [],
+      "sample_language": "The Supplier warrants for 12 months that the Deliverables conform to the Specification."
+    },
+    {
+      "title": "Liability cap",
+      "standard_position": "Each party's liability is capped at the greater of the fees paid and payable in 12 months and a stated amount, with higher or no caps for confidentiality, data, IP indemnity, fraud and wilful default.",
+      "fallbacks": [
+        "A mutual cap of 100% of fees in the prior 12 months with the same carve-outs."
+      ],
+      "unacceptable": "A cap that protects only the supplier, or one far below the value of the contract.",
+      "guidance": "Check the cap against the realistic loss from a failure, not only the price.",
+      "flag": true,
+      "actions": [],
+      "sample_language": "Each party's total liability is limited to the greater of [Amount] and the fees paid or payable in the previous 12 months."
+    },
+    {
+      "title": "Excluded losses",
+      "standard_position": "A mutual exclusion of indirect loss that does not remove direct costs of re-procurement, data recovery or regulatory notice.",
+      "fallbacks": ["A mutual exclusion including loss of profit, keeping the carve-backs above."],
+      "unacceptable": "An exclusion of loss that applies only against us, or that removes every meaningful remedy.",
+      "guidance": "The meaning of consequential loss differs between jurisdictions, so list what is recoverable.",
+      "flag": false,
+      "actions": [],
+      "sample_language": "Neither party is liable for indirect loss, but this does not limit recovery of re-procurement costs."
+    },
+    {
+      "title": "Indemnities",
+      "standard_position": "The supplier indemnifies for third party claims about IP infringement, injury, property damage and breach of data obligations.",
+      "fallbacks": [
+        "IP and injury indemnities only, with data claims handled under the higher cap."
+      ],
+      "unacceptable": "A broad indemnity from us, or no IP indemnity from the supplier.",
+      "guidance": "Check who controls the defence and whether the indemnity sits inside the cap.",
+      "flag": true,
+      "actions": [],
+      "sample_language": "The Supplier indemnifies the Customer against third party claims that the Deliverables infringe intellectual property rights."
+    },
+    {
+      "title": "Intellectual property",
+      "standard_position": "We own what is made for us; the supplier keeps background IP and licenses it to us as needed to use the deliverables.",
+      "fallbacks": [
+        "The supplier owns new material and grants a perpetual, irrevocable, royalty-free licence for our business."
+      ],
+      "unacceptable": "Use of deliverables ends when the agreement ends although we have paid for them.",
+      "guidance": "Make sure the licence lets affiliates and replacement suppliers use the material.",
+      "flag": false,
+      "actions": [],
+      "sample_language": "Intellectual property rights in the Deliverables vest in the Customer on creation."
+    },
+    {
+      "title": "Confidentiality",
+      "standard_position": "Mutual confidentiality for the term and at least five years after, with trade secrets protected while they remain secret.",
+      "fallbacks": [
+        "Three years after the term for information other than trade secrets and personal data."
+      ],
+      "unacceptable": "One way obligations binding only us, or none.",
+      "guidance": "Align with any separate non-disclosure agreement and say which prevails.",
+      "flag": false,
+      "actions": [],
+      "sample_language": "Each party must keep the other's Confidential Information secret and use it only for this agreement."
+    },
+    {
+      "title": "Personal data and security",
+      "standard_position": "The supplier processes personal data only on our instructions, keeps appropriate security and notifies a breach within 48 hours.",
+      "fallbacks": [
+        "Notification within 72 hours, with cooperation and records provided on request."
+      ],
+      "unacceptable": "Rights for the supplier to use our data for its own purposes, or no breach notice.",
+      "guidance": "A separate data processing agreement is usually needed where personal data is processed.",
+      "flag": true,
+      "actions": [],
+      "sample_language": "The Supplier must notify the Customer of a data breach within 48 hours after becoming aware of it."
+    },
+    {
+      "title": "Term and renewal",
+      "standard_position": "A fixed initial term that renews only by written agreement.",
+      "fallbacks": [
+        "Automatic renewal for 12 month periods, ended by either party on 30 days' notice before expiry."
+      ],
+      "unacceptable": "Automatic multi-year renewal with a long or narrow notice window.",
+      "guidance": "Diary any notice window as soon as the agreement is signed.",
+      "flag": false,
+      "actions": [],
+      "sample_language": "This agreement ends after the Initial Term unless the parties agree in writing to extend it."
+    },
+    {
+      "title": "Termination",
+      "standard_position": "We may end for convenience on 30 days' notice, and either party for material breach not remedied in 30 days or insolvency.",
+      "fallbacks": [
+        "Termination for convenience after an initial period, on 90 days' notice, without a fee beyond work done."
+      ],
+      "unacceptable": "Only the supplier may terminate, or ending early requires paying the whole remaining term.",
+      "guidance": "Check refunds of prepaid fees and help to move to another supplier.",
+      "flag": true,
+      "actions": [],
+      "sample_language": "The Customer may terminate this agreement for convenience on 30 days' written notice."
+    },
+    {
+      "title": "Assignment and change of control",
+      "standard_position": "Neither party assigns without consent, and we may end if the supplier comes under new control.",
+      "fallbacks": [
+        "We may assign to an affiliate or buyer of the business; the supplier needs consent not unreasonably withheld."
+      ],
+      "unacceptable": "The supplier may assign freely while we may not at all.",
+      "guidance": "Subcontracting should not release the supplier from responsibility.",
+      "flag": false,
+      "actions": [],
+      "sample_language": "Neither party may assign this agreement without the other's written consent."
+    },
+    {
+      "title": "Force majeure",
+      "standard_position": "Relief only for events beyond reasonable control, with mitigation, and a right to end after 30 days.",
+      "fallbacks": ["A right to end after 60 days, with payment suspended meanwhile."],
+      "unacceptable": "Events within the supplier's control such as its own staff or suppliers, with no exit.",
+      "guidance": "Payment for what is not supplied should stop.",
+      "flag": false,
+      "actions": [],
+      "sample_language": "If a force majeure event lasts more than 30 days, the unaffected party may terminate by notice."
+    },
+    {
+      "title": "Governing law and disputes",
+      "standard_position": "Our home law and courts, with a short escalation step before proceedings that does not block urgent relief.",
+      "fallbacks": ["A neutral law and arbitration seat acceptable to both."],
+      "unacceptable": "A distant forum chosen only for the supplier's convenience, or waiver of urgent relief.",
+      "guidance": "Escalate any governing law the team does not usually work with.",
+      "flag": false,
+      "actions": [],
+      "sample_language": "This agreement is governed by the law of [Jurisdiction]."
+    }
+  ]
+}
