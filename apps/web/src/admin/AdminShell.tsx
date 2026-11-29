@@ -9,6 +9,7 @@ export const ADMIN_PAGES = [
   { id: "web-search", label: "Web search", hash: "#/admin/web-search" },
   { id: "users", label: "Users and groups", hash: "#/admin/users" },
   { id: "identity", label: "Single sign-on", hash: "#/admin/identity" },
+  { id: "audit", label: "Audit log", hash: "#/admin/audit" },
 ] as const;
 
 export type AdminPage = (typeof ADMIN_PAGES)[number]["id"];

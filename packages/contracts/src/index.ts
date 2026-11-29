@@ -289,6 +289,7 @@ export {
   Text,
   Usage,
 } from "./playbook.js";
+export type { AdminAuditEvent } from "./public-api.js";
 export * as PublicApi from "./public-api.js";
 export { RetrievalScope } from "./retrieval.js";
 export * from "./review-table.js";
