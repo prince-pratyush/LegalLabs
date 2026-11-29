@@ -19,11 +19,14 @@ import {
   type TreeFolder,
   type UploadItem,
   UploadTray,
+  useMobile,
 } from "@legallabs/ui";
 import { Folder as FolderIcon, FolderPlus, Upload, Vault as VaultIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../api.js";
+import { sendVaultToComposer } from "../library/prefill.js";
 import { goReviews } from "../reviews/route.js";
+import { goTables } from "../tables/route.js";
 import {
   type Folder,
   failureText,
@@ -73,6 +76,7 @@ export function VaultView({
   const [panel, setPanel] = useState<"share" | "settings" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
+  const mobile = useMobile();
   const filesInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
 
@@ -395,6 +399,24 @@ export function VaultView({
               <h1 className="mr-auto text-title font-semibold">{vault.name}</h1>
             ) : (
               <Skeleton className="mr-auto h-7 w-64" />
+            )}
+            {vault && (
+              <>
+                <Button
+                  variant="secondary"
+                  onClick={() => sendVaultToComposer(vault.id, vault.matter_id)}
+                >
+                  New thread
+                </Button>
+                {!mobile && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => goTables({ page: "list", threadId: null, vaultId })}
+                  >
+                    New review table
+                  </Button>
+                )}
+              </>
             )}
             {editable && (
               <>

@@ -11,7 +11,8 @@ import {
   type Thread,
 } from "../api.js";
 import { PromptPicker } from "../library/PromptPicker.js";
-import { takeComposerPrefill } from "../library/prefill.js";
+import { takeComposerPrefill, takeComposerVault } from "../library/prefill.js";
+import { matterApi } from "../matters/api.js";
 import { MatterPicker } from "../matters/MatterPicker.js";
 import { useMatterRequired } from "../matters/required.js";
 import { documentStatus } from "../text.js";
@@ -53,7 +54,11 @@ export function ThreadComposer({
   const [mentions, setMentions] = useState<Mentionable[]>([]);
   const [uploads, setUploads] = useState<DocumentSummary[]>([]);
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
-  const [vaultIds, setVaultIds] = useState<string[]>(thread?.vault_ids ?? []);
+  // A vault sent from its page, which is only picked once the thread is in its matter.
+  const [handoff] = useState(() => (thread ? null : takeComposerVault()));
+  const [vaultIds, setVaultIds] = useState<string[]>(
+    thread?.vault_ids ?? (handoff && !handoff.matterId ? [handoff.vaultId] : []),
+  );
   const [sources, setSources] = useState<SourceSelection[]>(thread?.sources ?? []);
   const [model, setModel] = useState(AUTO);
   const [deep, setDeep] = useState(false);
@@ -65,6 +70,33 @@ export function ThreadComposer({
   const [picking, setPicking] = useState(false);
   const required = useMatterRequired() && !thread;
   const matterId = thread ? thread.matter_id : (matter?.id ?? null);
+
+  useEffect(() => {
+    if (!handoff?.matterId) return;
+    const unusable = "This vault's matter isn't one you can work in, so it can't be asked about.";
+    let live = true;
+    matterApi.list({ picker: true }).then(
+      (matters) => {
+        if (!live) return;
+        const found = matters.find((m) => m.id === handoff.matterId);
+        if (!found) {
+          setNotice(unusable);
+        } else if (!found.acknowledged) {
+          // Its notice is read and acknowledged in the picker, never skipped.
+          setPicking(true);
+          setNotice(`Choose ${found.display} above to ask about this vault.`);
+        } else {
+          setMatter({ id: found.id, label: found.display });
+          setVaultIds([handoff.vaultId]);
+          onMatter?.(found.id);
+        }
+      },
+      () => live && setNotice(unusable),
+    );
+    return () => {
+      live = false;
+    };
+  }, [handoff, onMatter]);
 
   // Files are read in the background, so their chips are refreshed until each settles.
   const pending = uploads.filter(reading).map((d) => d.id);
@@ -165,12 +197,16 @@ export function ThreadComposer({
   // A thread's files and vaults share its matter, so what was picked for another goes.
   const chooseMatter = (id: string | null, label: string) => {
     if (id === matterId) return;
+    // The vault the thread was started from comes back with its own matter.
+    const back = handoff?.matterId && id === handoff.matterId ? [handoff.vaultId] : [];
     if (uploads.length || vaultIds.length) {
       setNotice("The files and vaults picked before were removed: they may be in another matter.");
+    } else if (back.length) {
+      setNotice(null);
     }
     setUploads([]);
     setMentions([]);
-    setVaultIds([]);
+    setVaultIds(back);
     setSources([]);
     setMatter(id ? { id, label } : null);
     onMatter?.(id);
