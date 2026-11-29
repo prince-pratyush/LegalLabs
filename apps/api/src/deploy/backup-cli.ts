@@ -204,6 +204,14 @@ export async function run(args: string[], io: BackupIo): Promise<number> {
           `warning: ${report.access.unplaced_walls} later wall(s) name people or groups the backup does not hold; add them again`,
         );
       }
+      for (const id of report.access?.closed_matters ?? []) {
+        io.print(
+          `warning: matter ${id} admits only listed people and lists nobody; add them again`,
+        );
+      }
+      for (const id of report.access?.unowned_workspaces ?? []) {
+        io.print(`warning: workspace ${id} has nobody with every permission`);
+      }
       io.print(
         report.deletions_known_to
           ? `ok: restored to ${report.backup_point}; deletions known up to ${report.deletions_known_to} were applied again`

@@ -95,6 +95,9 @@ const access = {
   raised: "",
   lawyer: "",
   admin: "",
+  space: "",
+  party: "",
+  resource: "",
 };
 
 async function seedAccess(url: string) {
@@ -140,6 +143,32 @@ async function seedAccess(url: string) {
   access.lawyer = await role("Lawyer", "{threads.use}");
   access.admin = await role("Everything", "{*}");
   await run(url, `update core."user" set role_id = $2 where id = $1`, [ids.user, access.lawyer]);
+  // An outside party sharing a vault at "view", later raised.
+  access.space = await one(
+    `insert into work.space (workspace_id, name, kind, created_by) values ($1, 'Deal', 'external', $2)`,
+    [ids.ws, ids.user],
+  );
+  const party = async (name: string) => {
+    const id = await one(
+      `insert into work.space_party (workspace_id, space_id, name, domain, created_by)
+       values ($1, $2, $3, $3 || '.test', $4)`,
+      [ids.ws, access.space, name, ids.user],
+    );
+    await run(
+      url,
+      `insert into work.space_connection (workspace_id, space_id, party_id, status)
+       values ($1, $2, $3, 'resolved')`,
+      [ids.ws, access.space, id],
+    );
+    return id;
+  };
+  access.party = await party("one");
+  access.resource = await one(
+    `insert into work.space_resource (workspace_id, space_id, resource_type, resource_id, access,
+                                      per_party, granted_by)
+     values ($1, $2, 'vault', $3, 'edit', jsonb_build_object($4::text, 'view'), $5)`,
+    [ids.ws, access.space, randomUUID(), access.party, ids.user],
+  );
   access.matter = await one(
     `insert into core.matter (workspace_id, client_id, client_name, matter_number, matter_name,
                               created_by) values ($1, 'C1', 'Acme', 'M-1', 'Sale', $2)`,
@@ -157,6 +186,12 @@ async function takeAway(url: string) {
   await run(url, "update core.share_grant set level = 'view' where id = $1", [access.raised]);
   await run(url, `update core."user" set role_id = $2 where id = $1`, [ids.user, access.admin]);
   await run(url, "update core.matter set wall_mode = 'allow_list' where id = $1", [access.matter]);
+  // The outside party raised since the backup: a restore keeps the lower level.
+  await run(
+    url,
+    `update work.space_resource set per_party = jsonb_build_object($2::text, 'edit') where id = $1`,
+    [access.resource, access.party],
+  );
   await run(url, "update core.api_token set revoked_at = now() where id = $1", [access.token]);
   await run(url, "update core.share_grant set level = 'view' where id = $1", [access.share]);
   await run(
@@ -373,6 +408,12 @@ describe("restore replays later deletions (SEC-030)", () => {
       role: access.lawyer,
       wall_mode: "allow_list",
     });
+    const [resource] = await run<{ per_party: unknown }>(
+      named(clean),
+      "select per_party from work.space_resource where id = $1",
+      [access.resource],
+    );
+    expect(resource?.per_party).toEqual({ [access.party]: "view" });
   });
 
   it("reads the record from the database it replaces, when that one still answers", async () => {

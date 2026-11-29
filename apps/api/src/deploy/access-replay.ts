@@ -27,14 +27,17 @@ export interface AccessRecord {
   group_roles: Row[];
   identities: Row[];
   token_expiries: Row[];
+  connections: Row[];
+  /** Restores this database has been through, to tell whether it lacks anything. */
+  restores: { at: string; backup_point: string | null; access_replayed: boolean }[];
 }
 
 const READ: Record<Exclude<keyof AccessRecord, "workspaces" | "live_tokens">, string> = {
   users: `select id, workspace_id, status, role_id, extra_permissions from core."user"`,
   roles: "select id, permissions from core.role",
   group_members: "select group_id, user_id from core.group_member",
-  shares: `select object_type, object_id, principal_type, principal_id, level, expires_at
-             from core.share_grant`,
+  shares: `select object_type, object_id, principal_type, principal_id, level,
+                  expires_at::text from core.share_grant`,
   playbook_grants:
     "select playbook_id, principal_type, principal_id, level from work.playbook_grant",
   space_members: "select space_id, principal_type, principal_id, role from work.space_member",
@@ -56,8 +59,13 @@ const READ: Record<Exclude<keyof AccessRecord, "workspaces" | "live_tokens">, st
                       from work.space_resource`,
   removed_parties: "select id, removed_at from work.space_party where removed_at is not null",
   group_roles: "select group_id, role_id, state from scim.group_role",
-  identities: "select workspace_id, issuer, subject from core.external_identity",
-  token_expiries: "select id, expires_at from core.api_token",
+  identities: "select workspace_id, user_id, issuer, subject from core.external_identity",
+  token_expiries: "select id, expires_at::text from core.api_token",
+  connections: "select party_id, status from work.space_connection",
+  restores: `select to_char(at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at,
+                    details ->> 'backup_point' as backup_point,
+                    coalesce((details ->> 'access_replayed')::boolean, false) as access_replayed
+               from admin.audit_event where action = 'restore.completed'`,
 };
 
 export async function readAccess(client: pg.Client): Promise<AccessRecord> {
@@ -158,6 +166,10 @@ export interface AccessReplay {
   changed: Record<string, number>;
   /** Walls naming someone the backup doesn't hold, to be put back by hand. */
   unplaced_walls: number;
+  /** Matters that admit only listed people and list nobody: their lists have to be re-added. */
+  closed_matters: string[];
+  /** Workspaces left with nobody holding every permission. */
+  unowned_workspaces: string[];
 }
 
 export async function applyAccess(client: pg.Client, record: AccessRecord): Promise<AccessReplay> {
@@ -200,7 +212,8 @@ export async function applyAccess(client: pg.Client, record: AccessRecord): Prom
         and not ${covers("r.extra_permissions", "u.extra_permissions")}`,
     record.users,
   );
-  // A role is moved only downwards. One that can't be shown to be no wider is taken away.
+  // A role is moved only downwards. One that can't be shown to be no wider is taken away,
+  // unless the record shows it as at least what the person already has.
   const role = (id: string) => `(select x.permissions from core.role x where x.id = ${id})::text[]`;
   const had = `coalesce(${role("u.role_id")}, '{}')`;
   await run(
@@ -210,13 +223,24 @@ export async function applyAccess(client: pg.Client, record: AccessRecord): Prom
         and ${role("r.role_id")} is not null and ${covers(had, role("r.role_id"))}`,
     record.users,
   );
+  await client.query(
+    "create temp table recorded_role (id uuid, permissions text[]) on commit drop",
+  );
+  await client.query(
+    `insert into recorded_role select * from
+       jsonb_to_recordset($1::jsonb) r(id uuid, permissions text[])`,
+    [JSON.stringify(record.roles)],
+  );
+  const later = "(select x.permissions from recorded_role x where x.id = r.role_id)::text[]";
   await run(
     "roles removed",
     `update core."user" u set role_id = null from ${USERS}
       where u.id = r.id and u.role_id is not null and u.role_id is distinct from r.role_id
-        and not coalesce(${covers(role("r.role_id"), had)}, false)`,
+        and not coalesce(${covers(role("r.role_id"), had)}, false)
+        and not coalesce(${covers(later, had)}, false)`,
     record.users,
   );
+  await client.query("drop table recorded_role");
   await run(
     "group memberships removed",
     `delete from core.group_member t where t.workspace_id = any ($2::uuid[]) and not exists
@@ -233,13 +257,13 @@ export async function applyAccess(client: pg.Client, record: AccessRecord): Prom
     await run("grants removed", sql.removed, rows, true);
     await run("grants lowered", sql.lowered, rows);
   }
+  await run("grants lowered", PLAYBOOKS.lowered, record.playbook_grants);
   await run(
     "grants removed",
     `${PLAYBOOKS.removed} and not (${LAST_VIEW})`,
     record.playbook_grants,
     true,
   );
-  await run("grants lowered", PLAYBOOKS.lowered, record.playbook_grants);
   await run(
     "grants shortened",
     `update core.share_grant t set expires_at = r.expires_at
@@ -249,18 +273,37 @@ export async function applyAccess(client: pg.Client, record: AccessRecord): Prom
     record.shares,
   );
   await run(
-    "grants lowered",
-    `update work.space_resource t set per_party = r.per_party
-       from jsonb_to_recordset($1::jsonb) r(${RESOURCES.columns}, per_party jsonb)
-      where ${RESOURCES.same} and t.per_party is distinct from r.per_party`,
-    record.space_resources,
-  );
-  await run(
     "parties removed",
     `update work.space_party t set removed_at = r.removed_at
        from jsonb_to_recordset($1::jsonb) r(id uuid, removed_at timestamptz)
       where t.id = r.id and t.removed_at is null`,
     record.removed_parties,
+  );
+  await run(
+    "connections withdrawn",
+    `update work.space_connection t set status = r.status
+       from jsonb_to_recordset($1::jsonb) r(party_id uuid, status text)
+      where t.party_id = r.party_id and t.status = 'resolved' and r.status <> 'resolved'`,
+    record.connections,
+  );
+  // A party's level is the lower of the two, kept only for a party the backup can still share
+  // with. A key left out gives that party nothing.
+  const lower = `coalesce((
+    select jsonb_object_agg(k.key, case
+        when core.level_rank(r.per_party ->> k.key) < core.level_rank(k.value)
+        then r.per_party ->> k.key else k.value end)
+      from jsonb_each_text(t.per_party) k
+     where k.value <> 'none' and coalesce(r.per_party ->> k.key, 'none') <> 'none'
+       and exists (select 1 from work.space_party p
+             join work.space_connection c on c.party_id = p.id
+            where p.id::text = k.key and p.space_id = t.space_id
+              and p.removed_at is null and c.status = 'resolved')), '{}'::jsonb)`;
+  await run(
+    "grants lowered",
+    `update work.space_resource t set per_party = ${lower}
+       from jsonb_to_recordset($1::jsonb) r(${RESOURCES.columns}, per_party jsonb)
+      where ${RESOURCES.same} and t.per_party <> '{}' and t.per_party is distinct from ${lower}`,
+    record.space_resources,
   );
   await run(
     "group role mappings removed",
@@ -274,8 +317,8 @@ export async function applyAccess(client: pg.Client, record: AccessRecord): Prom
   await run(
     "sign-in links removed",
     `delete from core.external_identity t where t.workspace_id = any ($2::uuid[]) and not exists
-       (select 1 from jsonb_to_recordset($1::jsonb) r(issuer text, subject text)
-         where r.issuer = t.issuer and r.subject = t.subject)`,
+       (select 1 from jsonb_to_recordset($1::jsonb) r(user_id uuid, issuer text, subject text)
+         where r.user_id = t.user_id and r.issuer = t.issuer and r.subject = t.subject)`,
     record.identities,
     true,
   );
@@ -377,7 +420,31 @@ export async function applyAccess(client: pg.Client, record: AccessRecord): Prom
     record.closed_guests,
   );
 
-  // A pending invitation may have been withdrawn since, so each has to be sent again.
+  const unplaced = await client.query(
+    `select 1 from ${NEW_DENIALS} and not (${PRINCIPAL_EXISTS})`,
+    [JSON.stringify(record.walls)],
+  );
+  const closed = await client.query<{ id: string }>(
+    `select m.id from core.matter m where m.wall_mode = 'allow_list' and not exists
+       (select 1 from core.wall w where w.matter_id = m.id and w.effect = 'allow')`,
+  );
+  const unowned = await client.query<{ id: string }>(
+    `select w.id from core.workspace w where not exists (
+       select 1 from core."user" u left join core.role x on x.id = u.role_id
+        where u.workspace_id = w.id and u.status = 'active'
+          and ('*' = any (u.extra_permissions) or '*' = any (coalesce(x.permissions, '{}'))))`,
+  );
+  return {
+    changed,
+    unplaced_walls: unplaced.rowCount ?? 0,
+    closed_matters: closed.rows.map((r) => r.id),
+    unowned_workspaces: unowned.rows.map((r) => r.id),
+  };
+}
+
+/** A pending invitation may have been withdrawn since the backup, so each is sent again. */
+export async function withdrawInvitations(client: pg.Client): Promise<number> {
+  let withdrawn = 0;
   for (const [table, used] of [
     ["work.guest_invite", "accepted_at"],
     ["core.user_invite", "used_at"],
@@ -385,14 +452,7 @@ export async function applyAccess(client: pg.Client, record: AccessRecord): Prom
     const { rowCount } = await client.query(
       `update ${table} set revoked_at = now() where revoked_at is null and ${used} is null`,
     );
-    if (rowCount) {
-      changed["invitations withdrawn"] = (changed["invitations withdrawn"] ?? 0) + rowCount;
-    }
+    withdrawn += rowCount ?? 0;
   }
-
-  const unplaced = await client.query(
-    `select 1 from ${NEW_DENIALS} and not (${PRINCIPAL_EXISTS})`,
-    [JSON.stringify(record.walls)],
-  );
-  return { changed, unplaced_walls: unplaced.rowCount ?? 0 };
+  return withdrawn;
 }

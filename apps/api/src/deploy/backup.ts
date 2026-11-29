@@ -7,7 +7,13 @@ import type { Readable } from "node:stream";
 import { migrate, readAuditChain, verifyAuditChain } from "@legallabs/db";
 import { contentKey } from "@legallabs/storage";
 import pg from "pg";
-import { type AccessRecord, type AccessReplay, applyAccess, readAccess } from "./access-replay.js";
+import {
+  type AccessRecord,
+  type AccessReplay,
+  applyAccess,
+  readAccess,
+  withdrawInvitations,
+} from "./access-replay.js";
 
 // Backup, verify and restore of the database and the object store (06-security 5.9). Everything
 // here runs as the database owner, never from the serving process.
@@ -326,14 +332,12 @@ async function ownRecord(databaseUrl: string, manifest: Manifest): Promise<Ledge
   return same.rowCount ? ledger : null;
 }
 
-async function restoredSince(databaseUrl: string, since: string): Promise<boolean> {
-  return withClient(databaseUrl, async (client) => {
-    const found = await client.query(
-      "select 1 from admin.audit_event where action = 'restore.completed' and at > $1 limit 1",
-      [since],
-    );
-    return Boolean(found.rowCount);
-  });
+// Whether a record's database kept everything since this backup point: every restore it went
+// through since then started no earlier and replayed access.
+function complete(ledger: Ledger, since: string): boolean {
+  return (ledger.access?.restores ?? [])
+    .filter((r) => r.at > since)
+    .every((r) => r.access_replayed && (r.backup_point ?? "") >= since);
 }
 
 // What happened last to each object since the backup point.
@@ -551,13 +555,17 @@ export async function restoreBackup(options: {
   const replayed: RestoreReport["replayed"] = [];
   const orphans = new Set<string>();
   const entries = toReplay(ledgers, manifest.snapshot_at);
-  // Who could get in: from the record the operator supplied, or else the database being
-  // replaced, unless that one has itself been restored since and so lacks what happened between.
-  const usable = (l: Ledger | null | undefined): l is Ledger =>
-    l?.access !== undefined && l.exported_at >= manifest.snapshot_at;
-  let latest: Ledger | undefined;
-  if (usable(options.ledger)) latest = options.ledger;
-  else if (usable(own) && !(await restoredSince(databaseUrl, manifest.snapshot_at))) latest = own;
+  // Who could get in. Each record only narrows, so every usable one is applied, oldest first:
+  // a stale export can't undo what the database being replaced has taken away since.
+  const records = [options.ledger, own]
+    .filter(
+      (l): l is Ledger =>
+        l?.access !== undefined &&
+        l !== null &&
+        l.exported_at >= manifest.snapshot_at &&
+        complete(l, manifest.snapshot_at),
+    )
+    .sort((a, b) => a.exported_at.localeCompare(b.exported_at));
   let access: AccessReplay | null = null;
   await withClient(restored, async (client) => {
     await client.query("begin");
@@ -591,7 +599,17 @@ export async function restoreBackup(options: {
       );
     }
     // Nor may anyone get back what was taken from them since (SEC-030).
-    if (latest?.access) access = await applyAccess(client, latest.access);
+    for (const { access: record } of records) {
+      if (!record) continue;
+      const applied = await applyAccess(client, record);
+      const changed = { ...access?.changed };
+      for (const [what, rows] of Object.entries(applied.changed)) {
+        changed[what] = (changed[what] ?? 0) + rows;
+      }
+      access = { ...applied, changed };
+    }
+    const withdrawn = await withdrawInvitations(client);
+    if (withdrawn) print(`ok: ${withdrawn} pending invitations withdrawn; send them again`);
     // A sign-in ended after the backup point must not come back with it.
     await client.query("update core.session set revoked_at = now() where revoked_at is null");
     const workspaces = await client.query<{ id: string }>("select id from core.workspace");

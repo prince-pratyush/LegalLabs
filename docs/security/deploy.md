@@ -37,4 +37,11 @@ the first version; these were fixed before merge:
 | F-134 | Medium   | `*` permissions, region rules, wall providers and group walls mishandled     | Fixed                                                |
 | F-135 | Medium   | The replaced restore still brought back sign-in links                        | Fixed                                                |
 
+A second review of those fixes found more, also fixed before merge: party access levels could be
+raised or could abort the restore (F-136, Critical); a stale supplied record replaced a newer one
+(F-137, High); and, at Medium or Low, the restore history was not carried in the record, matters
+or workspaces could be left unreachable without a warning, a newer role stripped a person's role,
+a removed playbook group could be kept, and sign-in links, party connections, expiry precision and
+invitations were mishandled (F-138).
+
 What is not replayed is listed in [backup.md](../deploy/backup.md).
