@@ -15,7 +15,9 @@ const refused = new BlockList();
 refused.addSubnet("169.254.0.0", 16, "ipv4");
 refused.addAddress("100.100.100.200", "ipv4");
 refused.addSubnet("fe80::", 10, "ipv6");
-refused.addAddress("fd00:ec2::254", "ipv6");
+for (const metadata of ["fd00:ec2::254", "fd00:ec2::23", "fd20:ce::254", "64:ff9b::6464:64c8"]) {
+  refused.addAddress(metadata, "ipv6");
+}
 // IPv4 carried over NAT64.
 refused.addSubnet("64:ff9b::a9fe:0", 112, "ipv6");
 
@@ -46,6 +48,27 @@ function capped(limit: number): Transform {
   });
 }
 
+function responseFrom(res: http.IncomingMessage, maxBytes: number): Response {
+  const status = res.statusCode ?? 0;
+  if (status >= 300 && status < 400) throw new Error("the endpoint tried to redirect");
+  if (status < 200 || status > 599) throw new Error("the endpoint gave no usable status");
+  const encoding = res.headers["content-encoding"];
+  if (encoding && encoding !== "identity") throw new Error("the endpoint compressed its answer");
+  const headers = new Headers();
+  for (let i = 0; i < res.rawHeaders.length; i += 2) {
+    headers.append(res.rawHeaders[i] ?? "", res.rawHeaders[i + 1] ?? "");
+  }
+  if (status === 204 || status === 205) {
+    res.destroy();
+    return new Response(null, { status, headers });
+  }
+  const limited = capped(maxBytes);
+  res.on("error", (err) => limited.destroy(err));
+  limited.on("close", () => res.destroy());
+  const stream = Readable.toWeb(res.pipe(limited)) as ReadableStream;
+  return new Response(stream, { status, headers });
+}
+
 /** Enough of `fetch` for a model client: a string body, a streamed response, no redirects. */
 export function endpointRequest(maxBytes = MAX_BYTES): typeof fetch {
   return async (input, init = {}) => {
@@ -61,6 +84,17 @@ export function endpointRequest(maxBytes = MAX_BYTES): typeof fetch {
     if (body !== undefined && typeof body !== "string") throw new Error("unsupported body");
     const transport = url.protocol === "https:" ? https : http;
     return new Promise<Response>((resolve, reject) => {
+      // Anything thrown while answering would otherwise end the process for every workspace.
+      const respond = (res: http.IncomingMessage) => {
+        // Handled from the start: an unread or cut off response must not go unheard.
+        res.on("error", () => {});
+        try {
+          resolve(responseFrom(res, maxBytes));
+        } catch (err) {
+          res.destroy();
+          reject(err);
+        }
+      };
       const request = transport.request(
         url,
         {
@@ -70,27 +104,13 @@ export function endpointRequest(maxBytes = MAX_BYTES): typeof fetch {
           agent: false,
           ...(init.signal ? { signal: init.signal } : {}),
         },
-        (res) => {
-          const status = res.statusCode ?? 0;
-          if (status >= 300 && status < 400) {
-            res.destroy();
-            reject(new Error("the endpoint tried to redirect"));
-            return;
-          }
-          const headers = new Headers();
-          for (let i = 0; i < res.rawHeaders.length; i += 2) {
-            headers.append(res.rawHeaders[i] ?? "", res.rawHeaders[i + 1] ?? "");
-          }
-          const limited = capped(maxBytes);
-          res.on("error", (err) => limited.destroy(err));
-          limited.on("close", () => res.destroy());
-          const empty = status === 204 || status === 205;
-          if (empty) res.resume();
-          const stream = empty ? null : (Readable.toWeb(res.pipe(limited)) as ReadableStream);
-          resolve(new Response(stream, { status, headers }));
-        },
+        respond,
       );
+      request.setHeader("accept-encoding", "identity");
+      request.on("upgrade", (_res, socket) => socket.destroy());
       request.on("error", reject);
+      // Nothing is left waiting on a connection that closed without answering.
+      request.on("close", () => reject(new Error("the endpoint closed the connection")));
       request.end(body);
     });
   };

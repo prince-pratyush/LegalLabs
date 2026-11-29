@@ -93,16 +93,27 @@ A model with its own stored key is called with that key and never falls back to 
 for that model. A local endpoint is an extra route the allow-list, zero retention, region and
 matter policies all govern. Found by a separate review before merge:
 
-| ID    | Severity | Area    | Finding                                                                                          | Status |
-| ----- | -------- | ------- | ------------------------------------------------------------------------------------------------ | ------ |
-| F-115 | High     | Keys    | A hosted model's row could be given an endpoint address and tested, sending its saved key there  | Fixed: only local models have an address; only they are tested (`api/admin-models/admin-models.test.ts`) |
-| F-116 | Medium   | Network | The refused-address check resolved the name separately from the connection, so DNS could differ  | Fixed: checked on the connection's own lookup; NAT64 metadata refused (`api/admin-models/endpoint-fetch.test.ts`) |
-| F-117 | Medium   | Privacy | The list of models a person may use returned endpoint addresses and key references               | Fixed: both removed |
-| F-118 | Low      | Logging | An address with a password in it was echoed by the connection test                               | Fixed: such addresses are refused and the test gives a fixed message |
-| F-119 | Low      | Network | A query or fragment let the address choose any path on a reachable service                       | Fixed: refused |
-| F-120 | Low      | Matter  | A matter's deny list was a list of ids made once, missing a model added during a run             | Fixed: the rules themselves reach the gateway |
-| F-121 | Low      | Keys    | A key set while an address was changing could follow the new address                             | Fixed: changes to one model take a lock |
-| F-122 | Low      | Limits  | An endpoint's response had no size limit                                                         | Fixed: 16 MB |
+| ID    | Severity | Area    | Finding                                                                                         | Status                                                                                                            |
+| ----- | -------- | ------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| F-115 | High     | Keys    | A hosted model's row could be given an endpoint address and tested, sending its saved key there | Fixed: only local models have an address; only they are tested (`api/admin-models/admin-models.test.ts`)          |
+| F-116 | Medium   | Network | The refused-address check resolved the name separately from the connection, so DNS could differ | Fixed: checked on the connection's own lookup; NAT64 metadata refused (`api/admin-models/endpoint-fetch.test.ts`) |
+| F-117 | Medium   | Privacy | The list of models a person may use returned endpoint addresses and key references              | Fixed: both removed                                                                                               |
+| F-118 | Low      | Logging | An address with a password in it was echoed by the connection test                              | Fixed: such addresses are refused and the test gives a fixed message                                              |
+| F-119 | Low      | Network | A query or fragment let the address choose any path on a reachable service                      | Fixed: refused                                                                                                    |
+| F-120 | Low      | Matter  | A matter's deny list was a list of ids made once, missing a model added during a run            | Fixed: the rules themselves reach the gateway                                                                     |
+| F-121 | Low      | Keys    | A key set while an address was changing could follow the new address                            | Fixed: changes to one model take a lock                                                                           |
+| F-122 | Low      | Limits  | An endpoint's response had no size limit                                                        | Fixed: 16 MB                                                                                                      |
+
+A second review of those fixes found more, all fixed before merge
+(`api/admin-models/endpoint-fetch.test.ts`):
+
+| ID    | Severity | Area         | Finding                                                                                                      | Status                      |
+| ----- | -------- | ------------ | ------------------------------------------------------------------------------------------------------------ | --------------------------- |
+| F-123 | High     | Availability | An endpoint answering an impossible status ended the process                                                 | Fixed: refused              |
+| F-124 | High     | Availability | A cut off 205 answer ended the process                                                                       | Fixed: the error is handled |
+| F-125 | Medium   | Availability | A protocol upgrade left the call waiting for ever                                                            | Fixed: refused              |
+| F-126 | Low      | Network      | Some cloud metadata addresses were not refused, and compressed answers were passed on unread                 | Fixed                       |
+| F-127 | Low      | Keys         | Removing a key while another was being set left a sealed key behind; an uppercase scheme gave a server error | Fixed                       |
 
 Accepted:
 
@@ -113,4 +124,3 @@ Accepted:
   prompt clearly overflows it, and its estimate is rough.
 - Local models can't be pinned to a workflow block or a review table column.
 - Embeddings and reranking still use the install's settings only.
-

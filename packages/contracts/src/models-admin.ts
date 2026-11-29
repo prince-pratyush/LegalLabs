@@ -11,7 +11,8 @@ export const EndpointUrl = z
   .string()
   .url()
   .refine(
-    (url) => /^https?:\/\/[^/?#@]+(\/[^?#]*)?$/i.test(url),
+    // The database takes a lowercase scheme only.
+    (url) => /^https?:\/\/[^/?#@]+(\/[^?#]*)?$/.test(url),
     "Use an http or https address without a user name, query or fragment.",
   );
 

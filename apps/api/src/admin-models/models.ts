@@ -38,6 +38,8 @@ export const httpEndpointTester: EndpointTester = async ({ url, model }, key) =>
       body: JSON.stringify({ model, max_tokens: 1, messages: [{ role: "user", content: "hi" }] }),
       signal: AbortSignal.timeout(10_000),
     });
+    // Only the status matters, so the rest isn't waited for.
+    await res.body?.cancel();
     return res.ok
       ? { ok: true, message: "The endpoint answered." }
       : { ok: false, message: `The endpoint answered ${res.status}.` };
@@ -259,6 +261,7 @@ export function createAdminModels(
     clearKey: (p, provider, model, client) =>
       asApp(pool, p, async (db) => {
         if (!(await isAdmin(db))) return { ok: false, reason: "FORBIDDEN" } as const;
+        await lock(db, p, provider, model);
         const row = await one(db, p, provider, model);
         if (!row) return { ok: false, reason: "NOT_FOUND" } as const;
         await db.query(
