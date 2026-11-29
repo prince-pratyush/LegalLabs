@@ -520,6 +520,25 @@ describe("approval matrix (AGT-005)", () => {
 });
 
 describe("running (AGT-003)", () => {
+  it("asks for a matter on a new run when the workspace requires one", async () => {
+    const h = harness();
+    const p = await workspace({ bea: BUILDER });
+    const bea = p.bea as Seeded;
+    const id = await liveAgent(h, bea);
+    await pool.query(
+      "insert into core.matter_options (workspace_id, require_for_queries) values ($1, true)",
+      [bea.workspaceId],
+    );
+
+    const refused = await h.call(bea, "POST", `/agents/${id}/run`, { inputs: "go" });
+    expect(refused.status).toBe(400);
+    expect(refused.body.code).toBe("MATTER_REQUIRED");
+    const rows = await pool.query("select 1 from work.run where workspace_id = $1", [
+      bea.workspaceId,
+    ]);
+    expect(rows.rowCount).toBe(0);
+  });
+
   it("starts a run in a new thread from the Agents page, and pins the live version", async () => {
     const h = harness();
     const p = await workspace({ bea: BUILDER });
