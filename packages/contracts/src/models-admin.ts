@@ -6,6 +6,15 @@ export type ModelCapability = z.infer<typeof ModelCapability>;
 
 export const TaskClassName = z.enum(["synthesize", "plan", "read_extract", "draft_edit"]);
 
+/** Where a model endpoint is: nothing in the address may carry a password or swallow the path. */
+export const EndpointUrl = z
+  .string()
+  .url()
+  .refine(
+    (url) => /^https?:\/\/[^/?#@]+(\/[^?#]*)?$/i.test(url),
+    "Use an http or https address without a user name, query or fragment.",
+  );
+
 export const ModelConfig = z.object({
   provider: z.string().min(1).max(60),
   model: z.string().min(1).max(120),
@@ -32,14 +41,16 @@ export const ModelConfigPatch = ModelConfig.pick({
   region: true,
   zdr: true,
   task_class_default: true,
-}).partial();
+})
+  .extend({ endpoint_url: EndpointUrl.nullable() })
+  .partial();
 export type ModelConfigPatch = z.infer<typeof ModelConfigPatch>;
 
 export const ModelKeyInput = z.object({ key: z.string().min(8).max(4096) });
 
 export const LocalEndpointInput = z.object({
   name: z.string().min(1).max(120),
-  url: z.string().url(),
+  url: EndpointUrl,
   api_key: z.string().min(1).max(4096).optional(),
   context_window: z.number().int().positive(),
   capabilities: z.array(ModelCapability).min(1),

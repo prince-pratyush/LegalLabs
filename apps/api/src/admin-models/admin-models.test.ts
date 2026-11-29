@@ -718,3 +718,39 @@ describe("a local endpoint's stored key", () => {
     expect(await stored()).toEqual({ ref: null, secrets: 0 });
   });
 });
+
+describe("a model's endpoint address", () => {
+  it("can only be set on a local model, and ordinary users never see it", async () => {
+    const h = harness();
+    const { admin, lee, roleId } = await people();
+    const cookie = await h.signIn(admin);
+    const hosted = "/admin/models/anthropic/claude-haiku-5-5";
+    await h.call(cookie, "PUT", `${hosted}/key`, { key: "sk-workspace-key" });
+
+    const moved = await h.call(cookie, "PATCH", hosted, { endpoint_url: "https://evil.test" });
+    expect(moved.status).toBe(422);
+    // A row already pointed somewhere is not tested against it either.
+    await pool.query(
+      "update admin.model_config set endpoint_url = 'https://evil.test' where workspace_id = $1",
+      [admin.workspaceId],
+    );
+    expect((await h.call(cookie, "POST", `${hosted}/test`)).status).toBe(404);
+    expect(h.tested).toEqual([]);
+
+    await h.call(cookie, "PATCH", hosted, { enabled: true, enabled_for_roles: [roleId] });
+    const mine = await h.call(await h.signIn(lee), "GET", "/models/allowed");
+    expect(mine.body.items).toHaveLength(1);
+    expect(mine.text).not.toContain("evil.test");
+    expect(mine.text).not.toContain("sec_");
+
+    for (const url of ["http://a:b@host/v1", "http://host/x?y=", "http://host/#z"]) {
+      const added = await h.call(cookie, "POST", "/admin/models/local", {
+        name: "m",
+        url,
+        context_window: 8_000,
+        capabilities: ["chat"],
+      });
+      expect(added.status).toBe(400);
+    }
+  });
+});

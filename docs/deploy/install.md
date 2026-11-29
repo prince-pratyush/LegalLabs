@@ -162,6 +162,10 @@ Read the reason with `docker compose logs api`.
 
 ### Optional, in `app.env` (API and worker)
 
+Keys and models of your own: under Models, an administrator can give a model the workspace's own
+API key, or add an OpenAI-compatible endpoint (for example vLLM) with its address ending before
+`/chat/completions`, then enable it for roles. A model with its own key is billed to that key only.
+
 Models:
 
 | Name                                               | What it is                                                                     |

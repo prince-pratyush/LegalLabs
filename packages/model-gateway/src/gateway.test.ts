@@ -627,4 +627,18 @@ describe("a workspace's own keys and endpoints", () => {
 
     expect((await gateway.call(long)).output).toBe("install key");
   });
+
+  it.each(["local/*", "*/m", "*"])("leaves an endpoint out by the rule %s", async (rule) => {
+    const gateway = withOwn([
+      {
+        id: "local/m",
+        extra: { context_window: 8_000, first: true },
+        open: async () => answering("endpoint"),
+      },
+    ]);
+
+    const result = gateway.call({ ...request, exclude: [rule] });
+    if (rule === "*") await expect(result).rejects.toThrow();
+    else expect((await result).output).toBe("install key");
+  });
 });

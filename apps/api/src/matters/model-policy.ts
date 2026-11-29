@@ -107,8 +107,18 @@ export async function modelsFor(
     ...new Set([...gateway.models(task).map((m) => m.id), ...own.map((m) => m.id)]),
   ];
   const left = (task: TaskClass) => ids(task).filter(permits);
+  // The rules themselves go too, so a model added while a run is under way is still left out.
+  const rules = rows.flatMap(({ model_policy: policy }) => [
+    ...(policy?.deny_providers ?? []).map((provider) => `${provider}/*`),
+    ...(policy?.deny_models ?? []).flatMap((model) => [model, `*/${model}`]),
+  ]);
   return {
-    exclude: [...new Set(TASKS.flatMap(ids))].filter((id) => !permits(id)),
+    exclude: [
+      ...new Set([
+        ...[...new Set(TASKS.flatMap(ids))].filter((id) => !permits(id)),
+        ...(hidden ? ["*"] : rules),
+      ]),
+    ],
     // No model at all is reported by the call itself, as unavailable.
     allows: (task) => ids(task).length === 0 || left(task).length > 0,
     left,

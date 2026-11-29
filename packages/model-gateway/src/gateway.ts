@@ -49,7 +49,10 @@ export type GatewayCall = {
   trace: string;
   /** "provider/model" the user picked; tried first, others only as fallback. */
   model?: string;
-  /** "provider/model" ids a policy forbids here: never tried, not even as fallback. */
+  /**
+   * What a policy forbids here, never tried, not even as fallback: "provider/model" ids,
+   * "provider/*", "*" + "/model" for a model of any provider, or "*" for everything.
+   */
   exclude?: readonly string[];
 };
 
@@ -159,6 +162,12 @@ type Candidate = {
 };
 
 const NO_PRICE = { input: 0, output: 0 };
+
+const excludes = (rule: string, id: string) =>
+  rule === "*" ||
+  rule === id ||
+  (rule.endsWith("/*") && id.startsWith(rule.slice(0, -1))) ||
+  (rule.startsWith("*/") && id.slice(id.indexOf("/") + 1) === rule.slice(2));
 // English runs near four bytes a token, so only a prompt that clearly overflows is skipped.
 const BYTES_PER_TOKEN = 4;
 
@@ -219,7 +228,9 @@ export function createGateway(options: GatewayOptions): Gateway {
 
   async function ordered(request: GatewayCall): Promise<Candidate[]> {
     const { allowed, narrowed } = await permitted(request.task_class, request.routing);
-    const routes = allowed.filter((candidate) => !request.exclude?.includes(candidate.id));
+    const routes = allowed.filter(
+      (candidate) => !request.exclude?.some((rule) => excludes(rule, candidate.id)),
+    );
     if (request.model === undefined) {
       if (routes.length === 0 && narrowed) throw new GatewayError("NO_ALLOWED_MODEL", []);
       return routes;
