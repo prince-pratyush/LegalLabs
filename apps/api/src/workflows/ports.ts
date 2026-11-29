@@ -1,4 +1,4 @@
-import { type RoutingClass, WorkflowDefinition } from "@legallabs/contracts";
+import { type RoutingClass, WorkflowDefinition, type WorkflowPart } from "@legallabs/contracts";
 import { type Gateway, GatewayError, type TaskClass } from "@legallabs/model-gateway";
 import type { RunRow } from "@legallabs/runs";
 import {
@@ -250,6 +250,21 @@ export const unconnectedTables: TablePort = {
   complete: notConnected("Review tables"),
   select: notConnected("Review tables"),
 };
+
+/**
+ * The parts a definition needs that nothing is behind, given the same overrides the run
+ * handlers get. A run that reaches such a block fails with NOT_CONNECTED.
+ */
+export function unconnectedParts(
+  definition: WorkflowDefinition,
+  ports: Partial<WorkflowPorts> = {},
+): WorkflowPart[] {
+  const uses = (prefix: string) => definition.blocks.some((b) => b.type.startsWith(prefix));
+  return [
+    ...(!ports.drafts && uses("drafting") ? ["drafting" as const] : []),
+    ...(!ports.tables && uses("review_table.") ? ["review_tables" as const] : []),
+  ];
+}
 
 export interface WorkflowPortOptions {
   gateway?: Gateway;

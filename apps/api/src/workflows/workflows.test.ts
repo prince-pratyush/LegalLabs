@@ -256,6 +256,46 @@ describe("the workflow builder", () => {
     );
   });
 
+  it("says which workflows can't finish because a part isn't connected here", async () => {
+    const h = harness();
+    const ana = await seedMember(pool);
+    const cookie = await h.signIn(ana);
+    const created = await h.call(cookie, "POST", "/workflows", {
+      title: "Questions",
+      definition: QA,
+    });
+    // A draft is judged too, before it is ever published.
+    expect(created.body.unconnected).toEqual([]);
+
+    const listed = await h.call(cookie, "GET", "/workflows");
+    const missing = (
+      list: { catalogue_key: string | null; unconnected: string[] }[],
+      key: string,
+    ) => list.find((w) => w.catalogue_key === key)?.unconnected;
+    expect(missing(listed.body.workflows, "timeline")).toEqual(["review_tables"]);
+    expect(missing(listed.body.workflows, "discovery_responses")).toEqual([
+      "drafting",
+      "review_tables",
+    ]);
+    expect(
+      listed.body.workflows.find((w: { id: string }) => w.id === created.body.id).unconnected,
+    ).toEqual([]);
+
+    const translate = listed.body.workflows.find(
+      (w: { catalogue_key: string }) => w.catalogue_key === "translate",
+    );
+    const one = await h.call(cookie, "GET", `/workflows/${translate.id}`);
+    expect(one.body.unconnected).toEqual(["drafting"]);
+
+    // An install that supplies the ports has nothing missing.
+    const connected = createWorkflows(pool, {
+      documents: testDocuments(pool),
+      ports: { drafts: scriptedDrafts().port, tables: scriptedTables().port },
+    });
+    const all = await connected.list({ sessionId: "", ...ana });
+    expect(all.every((w) => w.unconnected.length === 0)).toBe(true);
+  });
+
   it("refuses the 11th file on Translate's intake form", async () => {
     const h = harness();
     const ana = await seedMember(pool);
