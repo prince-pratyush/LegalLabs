@@ -124,7 +124,7 @@ export const PlaybookStatus = z.enum(["published", "unpublished"]);
 export const PlaybookLevel = z.enum(["view", "edit", "manage"]);
 export type PlaybookLevel = z.infer<typeof PlaybookLevel>;
 
-export const StarterTemplate = z.enum(["nda", "msa"]);
+export const StarterTemplate = z.enum(["nda", "msa", "commercial"]);
 export type StarterTemplate = z.infer<typeof StarterTemplate>;
 
 export const Playbook = z.object({

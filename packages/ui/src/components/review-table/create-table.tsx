@@ -48,10 +48,12 @@ export function CreateTablePanel({
   initialThreadId,
   templates = [],
   initialTemplateId,
+  initialVaultId,
 }: {
   /** Templates the person can start from. */
   templates?: { id: string; name: string }[];
   initialTemplateId?: string;
+  initialVaultId?: string;
   vaults: { id: string; name: string }[];
   threads: { id: string; title: string }[];
   loadTree: (vaultId: string) => Promise<VaultTree>;
@@ -62,7 +64,7 @@ export function CreateTablePanel({
   const [mode, setMode] = useState<Mode>(initialThreadId ? "thread" : "vault");
   const [name, setName] = useState("");
   const [templateId, setTemplateId] = useState(initialTemplateId ?? NO_TEMPLATE);
-  const [vaultId, setVaultId] = useState("");
+  const [vaultId, setVaultId] = useState(initialVaultId ?? "");
   const [tree, setTree] = useState<VaultTree | null>(null);
   const [folders, setFolders] = useState<Set<string>>(new Set());
   const [docs, setDocs] = useState<Set<string>>(new Set());

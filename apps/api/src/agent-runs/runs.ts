@@ -1,9 +1,11 @@
 import type { RunSignal, RunSummary } from "@legallabs/contracts";
 import type { RunEngine, RunRef } from "@legallabs/runs";
+import { HTTPException } from "hono/http-exception";
 import type pg from "pg";
 import { type Client, type Principal, uaHash } from "../auth/auth.js";
 import { track, trackUsage } from "../command-center/record.js";
 import { asApp } from "../db.js";
+import { matterRequired } from "../matters/required.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DEFAULT_MAX_TOKENS = 5_000_000;
@@ -28,6 +30,28 @@ export interface StartRun {
   test_mode?: boolean;
   max_cost_usd?: number | null;
   max_tokens?: number;
+}
+
+/** The workspace asks for a matter and the new run has none. */
+export class MatterRequiredError extends HTTPException {
+  constructor() {
+    const message = "Choose a matter before running this.";
+    super(400, {
+      message,
+      res: Response.json({ code: "MATTER_REQUIRED", message }, { status: 400 }),
+    });
+  }
+}
+
+/** A run into a thread takes that thread's matter; naming another would cross a wall. */
+export class MixedMattersError extends HTTPException {
+  constructor() {
+    const message = "That thread belongs to a different matter.";
+    super(400, {
+      message,
+      res: Response.json({ code: "MIXED_MATTERS", message }, { status: 400 }),
+    });
+  }
 }
 
 export interface StepSummary {
@@ -212,7 +236,21 @@ export function createAgentRuns(pool: pg.Pool, options: AgentRunsOptions): Agent
       const interactive = req.interactive ?? true;
       const ref = await asApp(pool, principal, async (db) => {
         let threadId = req.thread_id;
+        let matterId = req.matter_id ?? null;
+        if (threadId) {
+          const { rows } = await db.query<{ matter_id: string | null }>(
+            "select matter_id from work.thread where id = $1",
+            [threadId],
+          );
+          const thread = rows[0];
+          if (thread) {
+            if (matterId && matterId !== thread.matter_id) throw new MixedMattersError();
+            matterId = thread.matter_id;
+          }
+        }
         if (!threadId) {
+          // Every way of starting a run comes through here, so none can leave the matter out.
+          if (!req.matter_id && (await matterRequired(db))) throw new MatterRequiredError();
           const { rows } = await db.query<{ id: string }>(
             `insert into work.thread (workspace_id, owner_id, matter_id, title)
              values ($1, $2, $3, $4) returning id`,
@@ -247,7 +285,7 @@ export function createAgentRuns(pool: pg.Pool, options: AgentRunsOptions): Agent
             req.workflow_version_id ?? null,
             req.task_id ?? null,
             req.space_id ?? null,
-            req.matter_id ?? null,
+            matterId,
             req.test_mode ?? false,
             interactive,
             req.path,

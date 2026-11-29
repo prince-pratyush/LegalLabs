@@ -57,13 +57,17 @@ export const horizonApi = {
     send<{ document_id: string }>("POST", `/horizon/items/${e(itemId)}/save-to-vault`, {
       vault_id: vaultId,
     }),
-  ask: (itemId: string) =>
-    send<{ thread_id: string; document_id: string }>("POST", `/horizon/items/${e(itemId)}/ask`, {}),
-  draftEmail: (itemId: string) =>
+  ask: (itemId: string, matterId: string | null = null) =>
+    send<{ thread_id: string; document_id: string }>(
+      "POST",
+      `/horizon/items/${e(itemId)}/ask`,
+      matterId ? { matter_id: matterId } : {},
+    ),
+  draftEmail: (itemId: string, matterId: string | null = null) =>
     send<{ thread_id: string; draft_id: string }>(
       "POST",
       `/horizon/items/${e(itemId)}/draft-email`,
-      {},
+      matterId ? { matter_id: matterId } : {},
     ),
   bulk: (ids: string[], action: HorizonBulk["action"]) =>
     send<{ changed: number }>("POST", "/horizon/items/bulk", { ids, action }),

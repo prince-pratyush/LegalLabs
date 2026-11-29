@@ -1,3 +1,4 @@
+import { BUILTIN_TEMPLATES } from "@legallabs/contracts";
 import { afterAll, describe, expect, it } from "vitest";
 import type { NotificationEvent } from "../notifications/notify.js";
 import { auditTrail } from "../test-db.js";
@@ -34,6 +35,15 @@ const save = (s: S, body: object = {}) =>
     document_tags: ["credit agreement"],
     ...body,
   });
+
+const madeByPeople = (items: { id: string; builtin: boolean }[]) =>
+  items.filter((i) => !i.builtin).map((i) => i.id);
+
+/** The templates someone made, as this person sees them: the built-ins are always there. */
+const own = async (s: Parameters<typeof call>[0], cookie?: string) =>
+  (await call(s, "GET", "/review-table-templates", undefined, cookie)).body.items.filter(
+    (t: { builtin: boolean }) => !t.builtin,
+  );
 
 describe("review-table templates (RVT-009)", () => {
   it("saves a table's columns and settings, never its rows (RVT-009)", async () => {
@@ -107,9 +117,7 @@ describe("review-table templates (RVT-009)", () => {
     expect((await call(s, "GET", `/review-table-templates/${t.id}`, undefined, ben)).status).toBe(
       404,
     );
-    expect((await call(s, "GET", "/review-table-templates", undefined, ben)).body.items).toEqual(
-      [],
-    );
+    expect(await own(s, ben)).toEqual([]);
 
     const benUser = (
       await pool.query<{ id: string }>(
@@ -217,7 +225,7 @@ describe("review-table templates (RVT-009)", () => {
       undefined,
       cal,
     );
-    expect(listed.body.items.map((i: { id: string }) => i.id)).toEqual([t.id]);
+    expect(madeByPeople(listed.body.items)).toEqual([t.id]);
 
     const trail = await auditTrail(pool, s.m.workspaceId);
     for (const action of [
@@ -264,7 +272,7 @@ describe("review-table templates (RVT-009)", () => {
     await call(s, "POST", `/review-table-templates/${next}/publish`);
     await call(s, "POST", `/admin/review-table-templates/${next}/approve`, {});
     const listed = await call(s, "GET", "/review-table-templates?filter[status]=published");
-    expect(listed.body.items.map((i: { id: string }) => i.id)).toEqual([next]);
+    expect(madeByPeople(listed.body.items)).toEqual([next]);
   });
 
   it("sends a tested template back to draft when its columns change, and 404s a bad id", async () => {
@@ -355,9 +363,27 @@ describe("review-table templates (RVT-009)", () => {
     expect(events[0]).toMatchObject({
       objectId: t.id,
       objectTitle: "Deal terms",
-      people: { requester: t.owner_id },
+      people: { requester: t.owner_id as string },
       detail: "Needs a clearer prompt",
     });
     expect(events[1]?.detail).toBeUndefined();
+  });
+});
+
+describe("built-in templates (RVT-009)", () => {
+  it("are listed for every member, usable, and changeable by no one", async () => {
+    const s = await setup();
+    const listed = await call(s, "GET", "/review-table-templates");
+    const builtins = listed.body.items.filter((t: { builtin: boolean }) => t.builtin);
+    expect(builtins).toHaveLength(BUILTIN_TEMPLATES.length);
+    expect(builtins[0]).toMatchObject({ status: "published", owner_id: null, my_access: "use" });
+
+    const path = `/review-table-templates/${builtins[0].id}`;
+    expect((await call(s, "PATCH", path, { name: "Mine" })).status).toBe(403);
+    expect((await call(s, "DELETE", path)).status).toBe(403);
+    const again = await call(s, "GET", "/review-table-templates");
+    expect(again.body.items.filter((t: { builtin: boolean }) => t.builtin)).toHaveLength(
+      BUILTIN_TEMPLATES.length,
+    );
   });
 });

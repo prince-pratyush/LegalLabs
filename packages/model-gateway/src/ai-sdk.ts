@@ -26,7 +26,7 @@ export function gatewayOptionsFromEnv(env: Env): Omit<GatewayOptions, "recordUsa
   if (env.DEEPSEEK_API_KEY) {
     const deepseek = createOpenAICompatible({
       name: "deepseek",
-      baseURL: "https://api.deepseek.com",
+      baseURL: DEEPSEEK_URL,
       apiKey: env.DEEPSEEK_API_KEY,
     });
     providers.deepseek = provider((id) => deepseek.languageModel(id));
@@ -46,6 +46,46 @@ export function gatewayOptionsFromEnv(env: Env): Omit<GatewayOptions, "recordUsa
     ...(Number.isInteger(ollamaWindow) && ollamaWindow > 0
       ? { contextWindows: { ollama: ollamaWindow } }
       : {}),
+  };
+}
+
+export type OwnProviders = {
+  /** The provider reached with another key, or undefined where a key means nothing. */
+  keyed(provider: string, apiKey: string): ModelProvider | undefined;
+  /** An OpenAI-compatible endpoint, such as vLLM, requested through the given fetch. */
+  endpoint(url: string, apiKey: string | null, fetch: typeof globalThis.fetch): ModelProvider;
+};
+
+const DEEPSEEK_URL = "https://api.deepseek.com";
+
+export function ownProviders(env: Env): OwnProviders {
+  const timeoutMs = modelTimeout(env.LEGALLABS_MODEL_TIMEOUT_MS);
+  const provider = (modelFor: (id: string) => LanguageModel) => providerFor(modelFor, timeoutMs);
+  return {
+    keyed(name, apiKey) {
+      if (name === "anthropic") {
+        const anthropic = createAnthropic({ apiKey });
+        return provider((id) => anthropic.languageModel(id));
+      }
+      if (name === "google") {
+        const google = createGoogleGenerativeAI({ apiKey });
+        return provider((id) => google.languageModel(id));
+      }
+      if (name === "deepseek") {
+        const deepseek = createOpenAICompatible({ name, baseURL: DEEPSEEK_URL, apiKey });
+        return provider((id) => deepseek.languageModel(id));
+      }
+      return undefined;
+    },
+    endpoint(url, apiKey, fetch) {
+      const endpoint = createOpenAICompatible({
+        name: "local",
+        baseURL: url.replace(/\/+$/, ""),
+        fetch,
+        ...(apiKey ? { apiKey } : {}),
+      });
+      return provider((id) => endpoint.languageModel(id));
+    },
   };
 }
 

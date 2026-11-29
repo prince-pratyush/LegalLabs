@@ -103,7 +103,10 @@ export function ThreadScreen({
   }, [load, attempt]);
 
   // Asked again for the thread's matter, which may be kept from some sources.
-  const matterId = thread?.matter_id ?? null;
+  const [picked, setPicked] = useState<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another thread forgets the pick
+  useEffect(() => setPicked(null), [threadId]);
+  const matterId = thread ? thread.matter_id : picked;
   useEffect(() => {
     api
       .scopeOptions(matterId)
@@ -451,6 +454,7 @@ export function ThreadScreen({
               {...(awaiting ? { blockedReason: "Answer above to continue." } : {})}
               onSend={ask}
               onStop={stop}
+              onMatter={setPicked}
             />
           )}
         </div>

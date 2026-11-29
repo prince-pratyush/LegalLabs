@@ -29,6 +29,7 @@ const SOURCES: { kind: Source; label: string; hint: string }[] = [
 const TEMPLATES: Record<StarterTemplate, { label: string; type: string }> = {
   nda: { label: "Non-disclosure agreement", type: "NDA" },
   msa: { label: "Master services agreement", type: "MSA" },
+  commercial: { label: "Commercial agreement", type: "Commercial agreement" },
 };
 
 /** The choices for a new playbook; the panel around it is the page's. */

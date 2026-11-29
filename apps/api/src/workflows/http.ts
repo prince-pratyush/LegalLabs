@@ -16,6 +16,7 @@ const FAILURES: Record<WorkflowFailure, { status: Status; message: string }> = {
   WF_INVALID: { status: 409, message: "Fix the workflow's errors first." },
   NO_DRAFT: { status: 409, message: "There is no draft to publish." },
   NOT_LIVE: { status: 409, message: "This workflow has no published version to run." },
+  MIXED_MATTERS: { status: 400, message: "Choose the matter these files belong to." },
   INPUT_INVALID: { status: 400, message: "Check the form: some inputs aren't right." },
   FILE_IN_USE: { status: 409, message: "Blocks still use that file; remove them first." },
   UNSUPPORTED_TYPE: { status: 415, message: "That file type isn't supported here." },

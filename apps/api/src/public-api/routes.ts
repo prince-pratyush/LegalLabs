@@ -2,7 +2,7 @@ import { PublicApi } from "@legallabs/contracts";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { ZodType } from "zod";
-import type { Client, Principal } from "../auth/auth.js";
+import { type Client, type Principal, uaHash } from "../auth/auth.js";
 import { createLimiter, type Limiter } from "../auth/limiter.js";
 import { FRESH_MFA_MS, hasFreshMfa } from "../auth/mfa/step-up.js";
 import { toCsv } from "../command-center/csv.js";
@@ -124,6 +124,18 @@ export function publicApiRoutes({
     });
   });
 
+  // The row policy would show a person without the permission an empty log, which reads as
+  // nothing having happened. A token is let in by its scope, checked before this.
+  const refusedAudit = async (c: Context<Env>) => {
+    if (caller(c)) return null;
+    const allowed = await run<boolean>(c, async (db) =>
+      Boolean((await db.query("select core.has_permission('admin.audit') ok")).rows[0]?.ok),
+    );
+    return allowed
+      ? null
+      : c.json({ code: "FORBIDDEN", message: "You don't have access to the audit log." }, 403);
+  };
+
   // Filters shared by the page and the CSV, so the two always agree.
   function auditFilter(c: Context<Env>, query: Record<string, string | number | undefined>) {
     const range = readRange(
@@ -150,7 +162,13 @@ export function publicApiRoutes({
       params.push(value);
       where.push(`${column} = $${params.length}`);
     }
-    return { where, params };
+    // What was asked for, as the export's own audit event records it.
+    const asked = {
+      from: new Date(start).toISOString(),
+      to: new Date(range.end).toISOString(),
+      ...Object.fromEntries(Object.entries(query).filter(([key]) => key.startsWith("filter["))),
+    };
+    return { where, params, asked };
   }
 
   const auditColumns = `seq, at, actor_type, actor_id, action, object_type, object_id, details, host(ip) as ip`;
@@ -166,7 +184,21 @@ export function publicApiRoutes({
     ip: r.ip,
   });
 
+  const named = async <T extends { actor_id: unknown }>(c: Context<Env>, events: T[]) => {
+    const ids = [...new Set(events.flatMap((e) => (e.actor_id ? [e.actor_id] : [])))];
+    const emails = await run<Map<unknown, string>>(c, async (db) => {
+      const { rows } = await db.query<{ id: string; email: string }>(
+        `select id, email from core."user" where id = any($1::uuid[])`,
+        [ids],
+      );
+      return new Map(rows.map((r) => [r.id, r.email]));
+    });
+    return events.map((e) => ({ ...e, actor_email: emails.get(e.actor_id) ?? null }));
+  };
+
   app.get("/audit/events/export.csv", async (c) => {
+    const refused = await refusedAudit(c);
+    if (refused) return refused;
     const parsed = AuditEventsQuery.omit({ cursor: true, limit: true }).safeParse(c.req.query());
     if (!parsed.success) return invalid(c);
     const filter = auditFilter(c, parsed.data);
@@ -177,8 +209,23 @@ export function publicApiRoutes({
         (await db.query<{ n: string }>(`select count(*) as n ${sql}`, filter.params)).rows[0]?.n,
       );
       if (count > PublicApi.AUDIT_EXPORT_MAX) return { count };
-      return (await db.query(`select ${auditColumns} ${sql} order by seq desc`, filter.params))
-        .rows;
+      const found = (
+        await db.query(`select ${auditColumns} ${sql} order by seq desc`, filter.params)
+      ).rows;
+      const client = clientOf(c);
+      // After the read, so an export doesn't list itself.
+      await db.query(
+        "select admin.append_audit_event('export.audit', $1, $2, 'workspace', $3, $4, $5, $6)",
+        [
+          caller(c) ? "service" : "user",
+          c.get("principal").userId,
+          c.get("principal").workspaceId,
+          JSON.stringify({ rows: found.length, ...filter.asked }),
+          client.ip,
+          uaHash(client),
+        ],
+      );
+      return found;
     });
     if (!Array.isArray(rows)) {
       return c.json(
@@ -224,6 +271,8 @@ export function publicApiRoutes({
   });
 
   app.get("/audit/events", async (c) => {
+    const refused = await refusedAudit(c);
+    if (refused) return refused;
     const parsed = AuditEventsQuery.safeParse(c.req.query());
     if (!parsed.success) return invalid(c);
     const q = parsed.data;
@@ -248,7 +297,9 @@ export function publicApiRoutes({
     );
     const page = rows.slice(0, q.limit).map(auditRow);
     const more = rows.length > q.limit;
-    return c.json({ events: page, next_cursor: more ? String(page.at(-1)?.seq) : null });
+    // People are told who acted; a token's scope covers the events, not the user directory.
+    const events = caller(c) ? page : await named(c, page);
+    return c.json({ events, next_cursor: more ? String(page.at(-1)?.seq) : null });
   });
 
   app.get("/history/queries", async (c) => {

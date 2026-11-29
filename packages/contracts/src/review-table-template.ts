@@ -75,7 +75,8 @@ export const ReviewTableTemplate = z.object({
   version: z.number().int(),
   parent_id: Id.nullable(),
   builtin: z.boolean(),
-  owner_id: Id,
+  /** Null for a built-in, which belongs to no one. */
+  owner_id: Id.nullable(),
   approved_by: Id.nullable(),
   rejected_note: z.string().nullable(),
   my_access: TemplateAccess,

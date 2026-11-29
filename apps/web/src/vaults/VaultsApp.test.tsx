@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { takeComposerVault } from "../library/prefill.js";
+import { parseTableRoute } from "../tables/route.js";
 import type { Vault, VaultStats } from "./api.js";
 import { RecycleBin } from "./RecycleBin.js";
 import { parseRoute, routeHash } from "./route.js";
@@ -217,6 +219,40 @@ describe("vault pages", () => {
       await screen.findByRole("checkbox", { name: "Everyone in the workspace can view" }),
     );
     expect(await screen.findByText(/ben@acme.test is walled off/)).toBeTruthy();
+  });
+});
+
+describe("acting on a vault", () => {
+  const MATTER = "0190a000-0000-7000-8000-00000000000d";
+  const open = () => {
+    serve({
+      [`GET /api/v1/vaults/${ID}`]: () => [
+        200,
+        { vault: { ...vault("view"), matter_id: MATTER }, stats: STATS },
+      ],
+      [`GET /api/v1/vaults/${ID}/tree`]: () => [
+        200,
+        { path: [], folders: [], files: [], next_cursor: null },
+      ],
+    });
+    sessionStorage.clear();
+    window.location.hash = `#/vaults/${ID}`;
+    render(<VaultView vaultId={ID} folderId={null} onChanged={() => {}} />);
+  };
+
+  it("starts a thread with the vault and its matter", async () => {
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "New thread" }));
+    expect(window.location.hash).toBe("#/");
+    expect(takeComposerVault()).toEqual({ vaultId: ID, matterId: MATTER });
+    expect(takeComposerVault()).toBeNull();
+  });
+
+  it("starts a review table over the vault", async () => {
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "New review table" }));
+    expect(window.location.hash).toBe(`#/tables?vault=${ID}`);
+    expect(parseTableRoute(window.location.hash)).toMatchObject({ page: "list", vaultId: ID });
   });
 });
 

@@ -10,10 +10,13 @@ export function MatterPicker({
   value,
   onChange,
   required = false,
+  empty,
 }: {
   value: string | null;
   onChange: (matter: Matter | null) => void;
   required?: boolean;
+  /** Said when there is nothing to choose; otherwise nothing is shown. */
+  empty?: string;
 }) {
   const [matters, setMatters] = useState<Matter[] | null>(null);
   const [pending, setPending] = useState<Matter | null>(null);
@@ -31,7 +34,10 @@ export function MatterPicker({
     };
   }, []);
 
-  if (matters === null || (matters.length === 0 && !required)) return null;
+  if (matters === null) return null;
+  if (matters.length === 0 && !required) {
+    return empty ? <p className="text-caption text-fg-muted">{empty}</p> : null;
+  }
 
   const choose = (id: string) => {
     setError(null);

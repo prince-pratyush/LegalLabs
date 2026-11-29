@@ -24,8 +24,21 @@ export type Usage = { input_tokens: number; output_tokens: number; estimated: bo
 
 export type Routing = { workspace: string; user: string | null };
 
-/** What a workspace's own settings leave usable, as "provider/model" ids. */
-export type WorkspaceModels = { permits(model: string): boolean };
+/** A model reached with the workspace's own key or endpoint, never the install's. */
+export type OwnModel = {
+  /** "provider/model". */
+  id: string;
+  /** Set for a model the install doesn't list; `first` puts it ahead of the install's. */
+  extra?: { context_window: number; first: boolean };
+  /** Called only when the model is about to be used. Throwing counts as a failed attempt. */
+  open(): Promise<ModelProvider>;
+};
+
+/** What a workspace's own settings leave usable, and what they bring themselves. */
+export type WorkspaceModels = {
+  permits(model: string): boolean;
+  own?(task_class: TaskClass): readonly OwnModel[];
+};
 
 export type GatewayCall = {
   task_class: TaskClass;
@@ -36,7 +49,10 @@ export type GatewayCall = {
   trace: string;
   /** "provider/model" the user picked; tried first, others only as fallback. */
   model?: string;
-  /** "provider/model" ids a policy forbids here: never tried, not even as fallback. */
+  /**
+   * What a policy forbids here, never tried, not even as fallback: "provider/model" ids,
+   * "provider/*", "*" + "/model" for a model of any provider, or "*" for everything.
+   */
   exclude?: readonly string[];
 };
 
@@ -134,44 +150,95 @@ function inputUpperBound(messages: readonly Message[]): number {
 
 const idOf = (route: Route) => `${route.provider}/${route.model}`;
 
+// One model the gateway can try, whoever's key or endpoint reaches it.
+type Candidate = {
+  id: string;
+  model: string;
+  price: Route["price"];
+  context_window: number;
+  /** An endpoint may cut a long prompt short without saying so, so its window is checked. */
+  endpoint: boolean;
+  open(): ModelProvider | Promise<ModelProvider>;
+};
+
+const NO_PRICE = { input: 0, output: 0 };
+
+const excludes = (rule: string, id: string) =>
+  rule === "*" ||
+  rule === id ||
+  (rule.endsWith("/*") && id.startsWith(rule.slice(0, -1))) ||
+  (rule.startsWith("*/") && id.slice(id.indexOf("/") + 1) === rule.slice(2));
+// English runs near four bytes a token, so only a prompt that clearly overflows is skipped.
+const BYTES_PER_TOKEN = 4;
+
 export function createGateway(options: GatewayOptions): Gateway {
   const now = options.now ?? Date.now;
 
+  const listed = (taskClass: TaskClass) =>
+    ROUTES[taskClass].filter((route) => route.client_data_safe || options.allowDemoModels === true);
+
   const usable = (taskClass: TaskClass) =>
-    ROUTES[taskClass].filter(
-      (route) =>
-        options.providers[route.provider] !== undefined &&
-        (route.client_data_safe || options.allowDemoModels === true),
-    );
+    listed(taskClass).filter((route) => options.providers[route.provider] !== undefined);
 
   const windowOf = (route: Route) =>
     options.contextWindows?.[route.provider] ?? route.context_window;
 
+  function candidates(taskClass: TaskClass, own: readonly OwnModel[]): Candidate[] {
+    const byId = new Map(own.map((model) => [model.id, model]));
+    const installed = listed(taskClass).flatMap((route): Candidate[] => {
+      const id = idOf(route);
+      const theirs = byId.get(id);
+      const provider = options.providers[route.provider];
+      const open = theirs ? () => theirs.open() : provider && (() => provider);
+      if (!open) return [];
+      const { model, price } = route;
+      return [{ id, model, price, context_window: windowOf(route), endpoint: false, open }];
+    });
+    const extra = (first: boolean) =>
+      own.flatMap((m): Candidate[] =>
+        m.extra?.first === first
+          ? [
+              {
+                id: m.id,
+                model: m.id.slice(m.id.indexOf("/") + 1),
+                price: NO_PRICE,
+                context_window: m.extra.context_window,
+                endpoint: true,
+                open: () => m.open(),
+              },
+            ]
+          : [],
+      );
+    return [...extra(true), ...installed, ...extra(false)];
+  }
+
   // The one place the workspace's settings are applied, so no caller can leave them out.
-  async function permitted(taskClass: TaskClass, routing: Routing): Promise<Route[]> {
-    const routes = usable(taskClass);
-    if (!options.workspacePolicy) return routes;
+  async function permitted(taskClass: TaskClass, routing: Routing) {
+    if (!options.workspacePolicy) return { allowed: candidates(taskClass, []), narrowed: false };
     try {
       const settings = await options.workspacePolicy(routing);
-      return routes.filter((route) => settings.permits(idOf(route)));
+      const all = candidates(taskClass, settings.own?.(taskClass) ?? []);
+      const allowed = all.filter((candidate) => settings.permits(candidate.id));
+      return { allowed, narrowed: allowed.length < all.length };
     } catch {
       // Unread settings could forbid anything, so nothing is used.
       throw new GatewayError("SETTINGS_UNAVAILABLE", []);
     }
   }
 
-  async function ordered(request: GatewayCall): Promise<Route[]> {
-    const allowed = await permitted(request.task_class, request.routing);
-    const routes = allowed.filter((route) => !request.exclude?.includes(idOf(route)));
-    const narrowed = allowed.length < usable(request.task_class).length;
+  async function ordered(request: GatewayCall): Promise<Candidate[]> {
+    const { allowed, narrowed } = await permitted(request.task_class, request.routing);
+    const routes = allowed.filter(
+      (candidate) => !request.exclude?.some((rule) => excludes(rule, candidate.id)),
+    );
     if (request.model === undefined) {
       if (routes.length === 0 && narrowed) throw new GatewayError("NO_ALLOWED_MODEL", []);
       return routes;
     }
-    const chosen = routes.find((route) => idOf(route) === request.model);
+    const chosen = routes.find((candidate) => candidate.id === request.model);
     // A model the install can't use is refused, never quietly swapped.
     if (!chosen) throw new GatewayError("MODEL_NOT_ALLOWED", []);
-    return [chosen, ...routes.filter((route) => route !== chosen)];
+    return [chosen, ...routes.filter((candidate) => candidate !== chosen)];
   }
 
   async function run(
@@ -185,15 +252,27 @@ export function createGateway(options: GatewayOptions): Gateway {
     let remainingUsd = request.budget.max_cost_usd;
     let overBudget = false;
     for (const route of await ordered(request)) {
-      const provider = options.providers[route.provider];
-      if (!provider) continue;
+      if (
+        route.endpoint &&
+        inputTokens / BYTES_PER_TOKEN + request.budget.max_output > route.context_window
+      ) {
+        continue;
+      }
       const worstCase = costUsd(route.price, inputTokens, request.budget.max_output);
       // Written this way round so a NaN cap refuses instead of passing.
       if (!(worstCase <= remainingUsd)) {
         overBudget = true;
         continue;
       }
-      const model = idOf(route);
+      const model = route.id;
+      let provider: ModelProvider;
+      try {
+        provider = await route.open();
+      } catch {
+        // Nothing was sent, so nothing is taken from the budget.
+        attempted.push(model);
+        continue;
+      }
       let completion: Completion;
       try {
         completion = await attempt(provider, {
@@ -236,9 +315,9 @@ export function createGateway(options: GatewayOptions): Gateway {
     throw new GatewayError(overBudget ? "BUDGET_EXCEEDED" : "NO_MODEL_AVAILABLE", attempted);
   }
 
-  const info = (route: Route): ModelInfo => ({
-    id: idOf(route),
-    context_window: windowOf(route),
+  const info = (route: Omit<Candidate, "model" | "endpoint" | "open">): ModelInfo => ({
+    id: route.id,
+    context_window: route.context_window,
     free: route.price.input === 0 && route.price.output === 0,
     price: { input: route.price.input, output: route.price.output },
   });
@@ -277,9 +356,13 @@ export function createGateway(options: GatewayOptions): Gateway {
       );
     },
 
-    models: (taskClass) => usable(taskClass).map(info),
+    models: (taskClass) =>
+      usable(taskClass).map((route) =>
+        info({ id: idOf(route), price: route.price, context_window: windowOf(route) }),
+      ),
 
-    allowedModels: async (taskClass, routing) => (await permitted(taskClass, routing)).map(info),
+    allowedModels: async (taskClass, routing) =>
+      (await permitted(taskClass, routing)).allowed.map(info),
 
     contextTokens(taskClass) {
       const windows = usable(taskClass).map(windowOf);
