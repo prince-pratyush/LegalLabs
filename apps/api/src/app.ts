@@ -510,7 +510,11 @@ export function createApp({
       c.set("principal", result.caller.principal);
       c.set("caller", result.caller);
     } else {
-      const principal = token ? await auth.resolve(token) : null;
+      // An open tab polls and reconnects on its own; none of that is the person using it.
+      const passive =
+        c.req.method === "GET" &&
+        (c.req.path.startsWith("/api/v1/notifications") || c.req.path.endsWith("/events"));
+      const principal = token ? await auth.resolve(token, { passive }) : null;
       if (!principal) return c.json({ code: "UNAUTHENTICATED", message: "Sign in first." }, 401);
       // A guest is let into /api/v1/guest and nothing else: one rule here, not one per route.
       if (principal.guest && !c.req.path.startsWith("/api/v1/guest/")) {
@@ -519,11 +523,13 @@ export function createApp({
       // Only an add-in pane carries a session as a bearer header; the web app uses the cookie.
       const fromPane = BEARER.test(c.req.header("authorization") ?? "");
       const via = viaOf(fromPane, c.req.header("user-agent"), c.req.header("x-legallabs-client"));
-      await refresh(c, principal);
       c.set("principal", via ? { ...principal, via } : principal);
     }
     await next();
     c.header("Cache-Control", "no-store");
+    // Swapped as the answer leaves, so a slow request doesn't strand the browser's other ones.
+    const signedIn = c.get("principal") as Principal | undefined;
+    if (signedIn) await refresh(c, signedIn);
   });
   // Right after sign-in, so a token never reaches a route the published spec doesn't list.
   if (publicApi) app.use("/api/v1/*", tokenGate(publicApi, clientOf, apiLimiter));

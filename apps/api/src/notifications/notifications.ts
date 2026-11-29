@@ -17,6 +17,7 @@ import {
 import type pg from "pg";
 import { audit } from "../auth/audit.js";
 import type { Client, Principal } from "../auth/auth.js";
+import { IDLE_MINUTES } from "../auth/auth.js";
 import { asApp, asWorker } from "../db.js";
 import { ActionRefused, type ActionRegistry, createActionRegistry } from "./actions.js";
 import { createHub, type Hub } from "./hub.js";
@@ -234,8 +235,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function createNotifications(
   pool: pg.Pool,
-  options: { log?: (line: string) => void } = {},
+  options: { log?: (line: string) => void; idleMinutes?: number } = {},
 ): Notifications {
+  const idle = options.idleMinutes ?? IDLE_MINUTES;
   const hub = createHub();
   const actions = createActionRegistry();
   const notifier = createNotifier(pool, hub, options.log);
@@ -482,8 +484,9 @@ export function createNotifications(
             `select exists (select 1 from core."user" where id = core.current_user_id()
                               and status = 'active')
                     and ($1::text = '' or exists (select 1 from core.session
-                          where id = $1::uuid and revoked_at is null and expires_at > now())) as ok`,
-            [p.sessionId],
+                          where id = $1::uuid and revoked_at is null and expires_at > now()
+                            and last_seen_at > now() - make_interval(mins => $2))) as ok`,
+            [p.sessionId, idle],
           )
         ).rows[0]?.ok;
         if (!alive) throw new Error("SESSION_ENDED");

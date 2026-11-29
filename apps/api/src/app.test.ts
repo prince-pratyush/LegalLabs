@@ -335,6 +335,30 @@ describe("session limits (SEC-008, SEC-009)", () => {
     expect((await s.session(next)).status).toBe(200);
   });
 
+  it("keeps the old cookie working while the new one has not arrived", async () => {
+    const s = await signedIn();
+    await s.age("rotated_at", "61 minutes");
+    expect(cookieOf(await s.session(s.cookie))).not.toBe("");
+    // As if that response was lost: nobody has presented the new token.
+    expect((await s.session(s.cookie)).status).toBe(200);
+    await s.age("previous_until", "1 second");
+    expect((await s.session(s.cookie)).status).toBe(401);
+  });
+
+  it("does not count an open tab's own requests as use", async () => {
+    const s = await signedIn();
+    await s.age("last_seen_at", "59 minutes");
+    await s.app.request("/api/v1/notifications/stream", s.withCookie(s.cookie));
+    await s.app.request("/api/v1/runs/x/events", s.withCookie(s.cookie));
+    await s.age("last_seen_at", "61 minutes");
+    expect((await s.session(s.cookie)).status).toBe(401);
+    const { rows } = await pool.query(
+      "select last_seen_at < now() - interval '60 minutes' as idle from core.session where user_id = $1",
+      [s.m.userId],
+    );
+    expect(rows[0]?.idle).toBe(true);
+  });
+
   it("keeps the token of a session an add-in pane was given", async () => {
     const s = await signedIn();
     await createAuth(pool).pin(s.cookie.split("=")[1] ?? "");

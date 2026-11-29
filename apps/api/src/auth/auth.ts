@@ -46,7 +46,7 @@ export interface Auth {
     client: Client,
   ): Promise<{ token: string; principal: Principal } | null>;
   /** Checks the database every time, so revocation and suspension apply at once. */
-  resolve(token: string): Promise<Principal | null>;
+  resolve(token: string, options?: { passive?: boolean }): Promise<Principal | null>;
   /** A new token for a session due one; null when it keeps the one it has. */
   rotate(token: string): Promise<string | null>;
   /** Keeps this session's token for good, as when an add-in pane is given it. */
@@ -63,7 +63,7 @@ export const uaHash = (client: Client) =>
 
 export function createAuth(pool: pg.Pool, options: { idleMinutes?: number } = {}): Auth {
   const idle = options.idleMinutes ?? IDLE_MINUTES;
-  const resolve: Auth["resolve"] = async (token) => {
+  const resolve: Auth["resolve"] = async (token, { passive = false } = {}) => {
     const row = await asApp(pool, NOBODY, async (db) => {
       const { rows } = await db.query<{
         session_id: string;
@@ -75,8 +75,8 @@ export function createAuth(pool: pg.Pool, options: { idleMinutes?: number } = {}
       }>(
         `select session_id, user_id, workspace_id, mfa_at, stale,
                 core.guest_live(user_id) as guest
-           from core.resolve_session($1, make_interval(mins => $2))`,
-        [sha256(token), idle],
+           from core.resolve_session($1, make_interval(mins => $2), $3)`,
+        [sha256(token), idle, !passive],
       );
       return rows[0];
     });

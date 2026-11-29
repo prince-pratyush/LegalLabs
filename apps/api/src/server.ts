@@ -186,7 +186,11 @@ anchorJob.start();
 // it also removes expired event exports.
 const analyticsJob = createAnalyticsJob(pool, { store, log: (line) => console.log(line) });
 analyticsJob.start();
-const notifications = createNotifications(pool);
+const allowedIps = allowedIpsFromEnv(process.env);
+if (allowedIps.length) console.log(`answering only these addresses: ${allowedIps.join(", ")}`);
+// Signed-in sessions end after this long unused; open streams end with them.
+const sessionIdle = idleMinutes(process.env.LEGALLABS_SESSION_IDLE_MINUTES);
+const notifications = createNotifications(pool, { idleMinutes: sessionIdle });
 const notifier = notifications.notifier;
 // The policy-driven sweep (ADM-004): bins what a retention policy has expired, empties the bin
 // after 30 days, deletes the stored files and warns owners. It also carries out a vault's own
@@ -462,9 +466,7 @@ const app = createApp({
   agents,
   agentSharing: createAgentSharing(pool),
   agentNudges: createNudges(pool),
-  auth: createAuth(pool, {
-    idleMinutes: idleMinutes(process.env.LEGALLABS_SESSION_IDLE_MINUTES),
-  }),
+  auth: createAuth(pool, { idleMinutes: sessionIdle }),
   ...mfaOption,
   oidc: createOidc(pool, {
     ...(mfaOption.mfa ? { secondFactor: mfaOption.mfa.secondStep } : {}),
@@ -533,7 +535,7 @@ const app = createApp({
     vaults: vaultService,
     eml: Boolean(process.env.DOCPROC_URL),
   }),
-  allowedIps: allowedIpsFromEnv(process.env),
+  allowedIps,
   // The socket address, or the client behind a proxy the deployer listed in
   // LEGALLABS_TRUSTED_PROXIES (comma-separated addresses or CIDR blocks of the ingress).
   clientIp: createClientIp(
