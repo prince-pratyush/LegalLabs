@@ -120,7 +120,8 @@ Every pending invitation, to a user or a guest, is withdrawn: send it again.
 Access is taken from the record you give with `--ledger` and from the database being replaced,
 both when both are usable. A record says who could get in at the moment it was exported. One
 exported before the backup was taken is not used, nor is one from a database that has since been
-restored from an older backup. The restore warns about matters left listing nobody and workspaces
+restored from an older backup. With two records, anything removed when the older one was
+exported and given back later is taken away again: give it again. The restore warns about matters left listing nobody and workspaces
 left without a full administrator.
 
 ## What a restore does not replay

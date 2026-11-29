@@ -172,7 +172,12 @@ export interface AccessReplay {
   unowned_workspaces: string[];
 }
 
-export async function applyAccess(client: pg.Client, record: AccessRecord): Promise<AccessReplay> {
+export async function applyAccess(
+  client: pg.Client,
+  record: AccessRecord,
+  /** The newest record being applied: a view limit it still holds is never removed. */
+  newest: AccessRecord = record,
+): Promise<AccessReplay> {
   const changed: Record<string, number> = {};
   const run = async (what: string, sql: string, rows: unknown[], scoped = false) => {
     const params: unknown[] = [JSON.stringify(rows)];
@@ -258,10 +263,12 @@ export async function applyAccess(client: pg.Client, record: AccessRecord): Prom
     await run("grants lowered", sql.lowered, rows);
   }
   await run("grants lowered", PLAYBOOKS.lowered, record.playbook_grants);
+  // A view limit an older record lacks may be back since; removing it could open the playbook.
+  const limits = newest.playbook_grants.filter((g) => g.level === "view");
   await run(
     "grants removed",
     `${PLAYBOOKS.removed} and not (${LAST_VIEW})`,
-    record.playbook_grants,
+    [...record.playbook_grants, ...limits],
     true,
   );
   await run(

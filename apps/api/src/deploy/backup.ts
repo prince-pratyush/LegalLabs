@@ -601,7 +601,7 @@ export async function restoreBackup(options: {
     // Nor may anyone get back what was taken from them since (SEC-030).
     for (const { access: record } of records) {
       if (!record) continue;
-      const applied = await applyAccess(client, record);
+      const applied = await applyAccess(client, record, records.at(-1)?.access);
       const changed = { ...access?.changed };
       for (const [what, rows] of Object.entries(applied.changed)) {
         changed[what] = (changed[what] ?? 0) + rows;
