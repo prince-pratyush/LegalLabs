@@ -326,6 +326,16 @@ async function ownRecord(databaseUrl: string, manifest: Manifest): Promise<Ledge
   return same.rowCount ? ledger : null;
 }
 
+async function restoredSince(databaseUrl: string, since: string): Promise<boolean> {
+  return withClient(databaseUrl, async (client) => {
+    const found = await client.query(
+      "select 1 from admin.audit_event where action = 'restore.completed' and at > $1 limit 1",
+      [since],
+    );
+    return Boolean(found.rowCount);
+  });
+}
+
 // What happened last to each object since the backup point.
 function toReplay(ledgers: Ledger[], since: string): LedgerEntry[] {
   const last = new Map<string, LedgerEntry>();
@@ -541,11 +551,13 @@ export async function restoreBackup(options: {
   const replayed: RestoreReport["replayed"] = [];
   const orphans = new Set<string>();
   const entries = toReplay(ledgers, manifest.snapshot_at);
-  // The newest record of who could get in. One older than the backup would undo later grants.
-  const latest = ledgers
-    .filter((l) => l.access && l.exported_at >= manifest.snapshot_at)
-    .sort((a, b) => a.exported_at.localeCompare(b.exported_at))
-    .at(-1);
+  // Who could get in: from the record the operator supplied, or else the database being
+  // replaced, unless that one has itself been restored since and so lacks what happened between.
+  const usable = (l: Ledger | null | undefined): l is Ledger =>
+    l?.access !== undefined && l.exported_at >= manifest.snapshot_at;
+  let latest: Ledger | undefined;
+  if (usable(options.ledger)) latest = options.ledger;
+  else if (usable(own) && !(await restoredSince(databaseUrl, manifest.snapshot_at))) latest = own;
   let access: AccessReplay | null = null;
   await withClient(restored, async (client) => {
     await client.query("begin");

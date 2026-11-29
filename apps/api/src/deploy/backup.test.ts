@@ -86,7 +86,16 @@ async function addDocument(url: string, name: string) {
 }
 
 // Access that exists at the backup point and is taken away afterwards.
-const access = { leaver: "", group: "", token: "", matter: "", share: "" };
+const access = {
+  leaver: "",
+  group: "",
+  token: "",
+  matter: "",
+  share: "",
+  raised: "",
+  lawyer: "",
+  admin: "",
+};
 
 async function seedAccess(url: string) {
   const one = async (sql: string, params: unknown[]) =>
@@ -115,6 +124,22 @@ async function seedAccess(url: string) {
      values ($1, 'document', $2, 'user', $3, 'edit', $4)`,
     [ids.ws, ids.kept, access.leaver, ids.user],
   );
+  // Raised after the backup, so a restore must not follow it.
+  access.raised = await one(
+    `insert into core.share_grant (workspace_id, object_type, object_id, principal_type,
+                                   principal_id, level, granted_by)
+     values ($1, 'agent', $2, 'user', $3, 'run', $4)`,
+    [ids.ws, randomUUID(), access.leaver, ids.user],
+  );
+  const role = (name: string, permissions: string) =>
+    one("insert into core.role (workspace_id, name, permissions) values ($1, $2, $3)", [
+      ids.ws,
+      name,
+      permissions,
+    ]);
+  access.lawyer = await role("Lawyer", "{threads.use}");
+  access.admin = await role("Everything", "{*}");
+  await run(url, `update core."user" set role_id = $2 where id = $1`, [ids.user, access.lawyer]);
   access.matter = await one(
     `insert into core.matter (workspace_id, client_id, client_name, matter_number, matter_name,
                               created_by) values ($1, 'C1', 'Acme', 'M-1', 'Sale', $2)`,
@@ -129,6 +154,9 @@ async function takeAway(url: string) {
     [access.leaver],
   );
   await run(url, "delete from core.group_member where user_id = $1", [access.leaver]);
+  await run(url, "update core.share_grant set level = 'view' where id = $1", [access.raised]);
+  await run(url, `update core."user" set role_id = $2 where id = $1`, [ids.user, access.admin]);
+  await run(url, "update core.matter set wall_mode = 'allow_list' where id = $1", [access.matter]);
   await run(url, "update core.api_token set revoked_at = now() where id = $1", [access.token]);
   await run(url, "update core.share_grant set level = 'view' where id = $1", [access.share]);
   await run(
@@ -326,8 +354,11 @@ describe("restore replays later deletions (SEC-030)", () => {
               (select revoked_at is not null from core.api_token where id = $2) as revoked,
               (select level from core.share_grant where id = $3) as level,
               (select count(*)::int from core.wall where matter_id = $4) as walls,
-              (select count(*)::int from retention.hold where object_id = $4) as holds`,
-      [access.leaver, access.token, access.share, access.matter],
+              (select count(*)::int from retention.hold where object_id = $4) as holds,
+              (select level from core.share_grant where id = $5) as raised,
+              (select role_id from core."user" where id = $6) as role,
+              (select wall_mode from core.matter where id = $4) as wall_mode`,
+      [access.leaver, access.token, access.share, access.matter, access.raised, ids.user],
     );
     expect(state).toEqual({
       status: "deprovisioned",
@@ -337,6 +368,10 @@ describe("restore replays later deletions (SEC-030)", () => {
       level: "view",
       walls: 1,
       holds: 1,
+      // Neither a raised level nor a promotion is carried over.
+      raised: "run",
+      role: access.lawyer,
+      wall_mode: "allow_list",
     });
   });
 

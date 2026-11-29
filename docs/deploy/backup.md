@@ -106,21 +106,32 @@ From the record (or the database being replaced), a restore applies again what w
 after the backup point. It only narrows access, never grants it:
 
 - deletion of vaults, folders, documents, threads and review tables;
-- accounts suspended or removed, roles and permissions reduced, group memberships removed;
-- sharing, playbook and Space access removed or lowered; API tokens revoked; guests closed;
-- ethical walls added and wall exceptions removed; legal holds placed;
-- "zero data retention only" and region model rules.
+- accounts suspended or removed; roles lowered (a role that cannot be shown to be no wider is
+  removed and must be given again); permissions, group memberships and group role mappings
+  removed; single sign-on links removed;
+- sharing, playbook and Space access removed, lowered or shortened; Space parties removed; API
+  tokens revoked or shortened; guests closed;
+- ethical walls added (also named person by person), wall exceptions removed, matters made more
+  restrictive; legal holds placed;
+- "zero data retention only", a first region rule, and matter model denials.
 
-The record says who could get in at the moment it was exported, so changes after your last copy
-are not in it. A record exported before the backup was taken is not used for access.
+Every pending invitation, to a user or a guest, is withdrawn: send it again.
+
+Access is taken from the record you give with `--ledger`, or else from the database being
+replaced. It says who could get in at the moment it was exported. A record exported before the
+backup was taken is not used, nor is a replaced database that was itself restored since the
+backup point.
 
 ## What a restore does not replay
 
 Check by hand, from your records, anything else changed after the backup point:
 
 - passwords changed and second factors removed (the earlier ones work again);
-- single sign-on, connector and model settings, other than the two model rules above;
-- walls naming people or groups added after the backup (the restore says how many);
+- single sign-on, connector, per-person tool blocks and model settings, other than those above;
+- a changed region rule, and roles hidden from the model selector;
+- owners changed, and items moved under a different matter;
+- playbooks unpublished, and the last view limit on a playbook (it is kept rather than opening
+  the playbook to everyone);
 - deleted memories, library items, drafts' earlier versions, agents, playbooks and Spaces;
 - legal holds released since (they are in force again).
 

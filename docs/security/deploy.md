@@ -20,3 +20,21 @@ Found by a review of the bundle before it was merged.
 - The S3 gateway's gRPC port (18333) also listens on the network beside the S3 port. Only the
   API, worker, bootstrap and backup containers share that network with it.
 - Containers talk to each other without TLS.
+
+## Access replay on restore (F-128 to F-135)
+
+A restore applies again the access taken away since the backup point. A separate review blocked
+the first version; these were fixed before merge:
+
+| ID    | Severity | Finding                                                                      | Status                                               |
+| ----- | -------- | ---------------------------------------------------------------------------- | ---------------------------------------------------- |
+| F-128 | Critical | Share levels were ranked wrongly, so a restore could raise a grant           | Fixed: the database's own ranking                    |
+| F-129 | Critical | Roles were copied from the record, promotions included                       | Fixed: a role only moves down, else is removed       |
+| F-130 | High     | Removing a playbook's last view limit opened it to everyone                  | Fixed: the last one is kept                          |
+| F-131 | High     | Space resources, matter restrictions, parties and role mappings not replayed | Fixed                                                |
+| F-132 | High     | Rotated tokens, expiring shares and pending invitations came back            | Fixed                                                |
+| F-133 | High     | A database restored since the backup could remove everything added between   | Fixed: not used for access; the supplied record wins |
+| F-134 | Medium   | `*` permissions, region rules, wall providers and group walls mishandled     | Fixed                                                |
+| F-135 | Medium   | The replaced restore still brought back sign-in links                        | Fixed                                                |
+
+What is not replayed is listed in [backup.md](../deploy/backup.md).
