@@ -1,0 +1,5 @@
+# Test fixtures, not secrets: a made-up store key, a made-up Slack signing secret and a TOTP
+# test vector. Each line is commit:file:rule:line, so nothing else is let through.
+cbd53d32f4c0c1bedc9d1c08d03755385d3dc3d3:apps/api/src/deploy/posture.test.ts:generic-api-key:13
+73f577796d244dafff9460397a399298b3471a0f:apps/api/src/test-slack.ts:generic-api-key:6
+6d330a0fd903b16277fae6018d8eb90a9031a815:apps/api/src/auth/mfa/totp.test.ts:generic-api-key:56
