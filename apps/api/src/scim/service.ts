@@ -114,6 +114,7 @@ export function createScim(pool: pg.Pool, opts: { webhook?: ScimWebhook } = {}) 
     token: string,
     ip: string | null,
     route: string,
+    needsOwnList = false,
   ): Promise<Omit<ScimContext, "base" | "userAgent">> {
     const row = await asApp(pool, NOBODY, async (db) => {
       const { rows } = await db.query<{
@@ -140,6 +141,20 @@ export function createScim(pool: pg.Pool, opts: { webhook?: ScimWebhook } = {}) 
     if (!row.scopes.includes("scim")) await deny("scope", "This token is not for SCIM.");
     if (!row.enabled) await deny("disabled", "SCIM is not enabled for this workspace.");
     if (!row.ip_allowed) await deny("ip", "This address is not allowed.");
+    // No SCIM list means any address, which is not enough to pass the install's own list.
+    if (needsOwnList) {
+      const who = { userId: row.principal_id, workspaceId: row.workspace_id };
+      const { rows } = await asApp(pool, who, (db) =>
+        db.query<{ listed: boolean }>(
+          `select case when jsonb_typeof(settings -> 'scim_ip_allowlist') = 'array'
+                       then jsonb_array_length(settings -> 'scim_ip_allowlist') > 0
+                       else false end as listed
+             from core.workspace where id = $1`,
+          [row.workspace_id],
+        ),
+      );
+      if (!rows[0]?.listed) await deny("ip", "This address is not allowed.");
+    }
     const ctx = {
       tokenId: row.token_id,
       principalId: row.principal_id,

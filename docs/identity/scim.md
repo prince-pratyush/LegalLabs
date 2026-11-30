@@ -20,6 +20,23 @@ from the vendors' public documentation, because no real tenant was available. A 
 The token belongs to a `service` user, carries only the `scim` scope, and works on `/scim/v2`
 alone. It cannot sign in, and a person's session does not work on `/scim/v2`.
 
+## Behind an address list
+
+`LEGALLABS_ALLOWED_IPS` limits who may reach the install. `/scim/v2` is treated apart, so that
+the list does not silently stop deprovisioning:
+
+- every SCIM request still needs a live SCIM token, with SCIM enabled for its workspace;
+- a workspace's SCIM `ip_allowlist` is checked on every use of its tokens, as before;
+- from an address outside `LEGALLABS_ALLOWED_IPS`, the request is answered only if the token's
+  workspace has a non-empty SCIM `ip_allowlist` that admits it. With no SCIM list, it is refused
+  (403, audited as `token.used_denied`).
+
+Each address outside `LEGALLABS_ALLOWED_IPS` gets 600 SCIM requests a minute, then 429 with
+`Retry-After`.
+
+So an administrator with `admin.config` can let an address reach `/scim/v2`, and nothing else,
+by listing it. The SCIM list is one per workspace, not one per token, and is empty by default.
+
 ## Supported
 
 - Discovery: `ServiceProviderConfig`, `ResourceTypes`, `Schemas`.
@@ -99,5 +116,6 @@ and `security definer` functions in the `scim` schema (`is_principal`, `authenti
 ## Known gaps
 
 - `meta.location` and `Location` use the request's origin; behind a proxy, forward the host.
-- The IP allow-list uses the socket address, not forwarded headers.
+- The IP allow-list is per workspace, not per token. It sees the client address as the rest of
+  the app does: forwarded headers count only from `LEGALLABS_TRUSTED_PROXIES`.
 - No vendor has validated this server yet.

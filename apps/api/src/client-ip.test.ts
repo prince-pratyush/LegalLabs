@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { describe, expect, it } from "vitest";
-import { createClientIp, trustedProxiesFromEnv } from "./client-ip.js";
+import { addressListWarning, createClientIp, trustedProxiesFromEnv } from "./client-ip.js";
 
 /*
  * Pen-test P-10 (SEC-015, SEC-044, SEC-046): behind the ingress every request came from one
@@ -69,5 +69,12 @@ describe("P-10 client address behind a proxy", () => {
       trustedProxiesFromEnv({ LEGALLABS_TRUSTED_PROXIES: " 10.0.0.0/8, ,172.16.0.1 " }),
     ).toEqual(["10.0.0.0/8", "172.16.0.1"]);
     expect(trustedProxiesFromEnv({})).toEqual([]);
+  });
+});
+
+describe("the startup warning about the address list (F-145)", () => {
+  it("says how SCIM is treated when a list is set, and nothing without one", () => {
+    expect(addressListWarning([])).toBeNull();
+    expect(addressListWarning(["203.0.113.0/24"])).toMatch(/scim\/v2.*ip_allowlist.*deprovision/);
   });
 });

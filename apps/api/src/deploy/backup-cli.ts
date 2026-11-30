@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { randomBytes } from "node:crypto";
 import {
   chmodSync,
   cpSync,
@@ -32,6 +33,7 @@ const USAGE = `usage:
   legallabs backup verify <backup>
   legallabs backup ledger                 the record of deletions, to keep beside backups
   legallabs backup restore <backup> [--ledger <record>] [--accept-unreplayed-deletions]
+                                    [--accept-unreplayed-access]
   legallabs backup keys <backup>          the settings and keys it holds
   legallabs evidence                      a security evidence pack of this install`;
 
@@ -128,20 +130,21 @@ export async function run(args: string[], io: BackupIo): Promise<number> {
     }
     const database = decodeURIComponent(new URL(databaseUrl).pathname.slice(1));
 
-    const record = async () => {
-      const ledger = await exportLedger(databaseUrl);
-      if (!ledger) throw new Error("this database has no record of deletions to export");
-      const target = join(out, `deletions-${stamp()}.tar.gpg`);
+    const seal = async (ledger: Ledger, name: string) => {
+      const target = join(out, name);
       await staged(async (dir) => {
         writeFileSync(join(dir, "ledger.json"), JSON.stringify(ledger));
         await sealArchive(dir, target, passphrase);
       });
       chmodSync(target, 0o600);
-      io.print(`ok: ${ledger.entries.length} deletions recorded in ${target}`);
+      return target;
     };
 
     if (command === "ledger") {
-      await record();
+      const ledger = await exportLedger(databaseUrl);
+      if (!ledger) throw new Error("this database has no record of deletions to export");
+      const target = await seal(ledger, `deletions-${stamp()}.tar.gpg`);
+      io.print(`ok: ${ledger.entries.length} deletions recorded in ${target}`);
       return 0;
     }
 
@@ -197,6 +200,12 @@ export async function run(args: string[], io: BackupIo): Promise<number> {
         dir,
         ledger,
         acceptUnreplayed: flags.includes("--accept-unreplayed-deletions"),
+        acceptUnreplayedAccess: flags.includes("--accept-unreplayed-access"),
+        // Never pruned: it may be the only copy of what that database knew.
+        keepRecord: async (record) => {
+          const name = `replaced-${stamp()}-${randomBytes(3).toString("hex")}.tar.gpg`;
+          io.print(`ok: the replaced database's record is kept in ${await seal(record, name)}`);
+        },
         print: io.print,
       });
       for (const key of report.unreferenced) {

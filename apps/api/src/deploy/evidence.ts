@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { readAuditChain, verifyAuditChain } from "@legallabs/db";
+import { type AuditAnchor, readAuditChain, verifyAuditChain } from "@legallabs/db";
 import pg from "pg";
 
 // The evidence pack (SEC-050, 06-security 12.4): what an install can show about itself, read as
@@ -59,6 +59,22 @@ const NOT_INCLUDED: Record<string, string> = {
   "deprovisioning-latency": "Latency percentiles are not measured.",
 };
 
+// An address can carry a password, a key or a token: only its origin and path leave the install.
+function bare(address: unknown) {
+  if (typeof address !== "string") return address;
+  if (!URL.canParse(address)) return "unreadable";
+  const { origin, pathname } = new URL(address);
+  return `${origin}${pathname}`;
+}
+
+function withoutSecrets(row: Record<string, unknown>) {
+  const safe = { ...row };
+  for (const column of ["url", "endpoint_url"]) {
+    if (column in safe) safe[column] = bare(safe[column]);
+  }
+  return safe;
+}
+
 export interface EvidenceManifest {
   generated_at: string;
   items: { file: string; sha256: string }[];
@@ -82,19 +98,24 @@ export async function writeEvidencePack(
   try {
     for (const [name, parts] of Object.entries(QUERIES)) {
       const found: Record<string, unknown[]> = {};
-      for (const [part, sql] of Object.entries(parts)) found[part] = (await client.query(sql)).rows;
+      for (const [part, sql] of Object.entries(parts)) {
+        found[part] = (await client.query(sql)).rows.map(withoutSecrets);
+      }
       write(`${name}.json`, found);
     }
     const workspaces = (await client.query<{ id: string }>("select id from core.workspace")).rows;
     const chains = [];
     for (const { id } of workspaces) {
-      const anchors = await client.query(
-        "select to_jsonb(a) as anchor from admin.audit_anchor a where a.workspace_id = $1",
+      // A chain cut short or rewritten still links up; only its anchors show it.
+      const anchors = await client.query<AuditAnchor & { anchor: unknown }>(
+        `select a.workspace_id, a.day::text as day, a.last_seq::float8 as last_seq,
+                encode(a.last_hash, 'hex') as last_hash, to_jsonb(a) as anchor
+           from admin.audit_anchor a where a.workspace_id = $1 order by a.day`,
         [id],
       );
       chains.push({
         workspace_id: id,
-        verification: verifyAuditChain(await readAuditChain(client, id)),
+        verification: verifyAuditChain(await readAuditChain(client, id), anchors.rows),
         anchors: anchors.rows.map((r) => r.anchor),
       });
     }

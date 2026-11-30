@@ -308,6 +308,8 @@ export function createApp({
   const perAccount = createLimiter({ limit: 5, windowMs: 60_000, now });
   const app = new Hono<{ Variables: { principal: Principal; caller?: Caller } }>();
   const apiLimiter = tokenLimiter(now);
+  // Generous: a directory sync is bursty, and a provider tries again after Retry-After.
+  const perScimOutsider = createLimiter({ limit: 600, windowMs: 60_000, now });
 
   const clientOf = (c: Context): Client => ({
     ip: clientIp(c),
@@ -344,16 +346,24 @@ export function createApp({
   });
 
   // SEC-044: with a list set, only those addresses are answered, signed in or not. Health checks
-  // and signed webhooks come from elsewhere and have their own protection.
+  // and signed webhooks come from elsewhere and have their own protection. So does SCIM, which
+  // would otherwise stop removing people: it takes its own token, and from outside the list
+  // only for a workspace whose own SCIM list admits the address.
   if (allowedIps.length) {
     app.use(async (c, next) => {
+      // The same path the router matches on, so what is let by here can only reach SCIM.
       const path = c.req.path;
-      if (
-        path !== "/healthz" &&
-        !path.startsWith("/hooks/") &&
-        !ipAllowed(clientIp(c), allowedIps)
-      ) {
-        return c.json({ code: "IP_NOT_ALLOWED", message: "This network isn't allowed." }, 403);
+      const ip = clientIp(c);
+      if (path !== "/healthz" && !path.startsWith("/hooks/") && !ipAllowed(ip, allowedIps)) {
+        if (!(scim && (path === "/scim/v2" || path.startsWith("/scim/v2/")))) {
+          return c.json({ code: "IP_NOT_ALLOWED", message: "This network isn't allowed." }, 403);
+        }
+        // Before its body is read or its token looked up.
+        const wait = perScimOutsider.take(ip ?? "unknown");
+        if (wait > 0) {
+          c.header("Retry-After", String(wait));
+          return c.json({ code: "RATE_LIMITED", message: "Too many requests." }, 429);
+        }
       }
       await next();
     });
@@ -590,7 +600,8 @@ export function createApp({
     );
   if (scim) {
     app.route("/api/v1", scimAdminRoutes(scim.admin, clientOf));
-    app.route("/scim/v2", scimRoutes(scim.service, clientOf));
+    const outside = (ip: string | null) => !ipAllowed(ip, allowedIps);
+    app.route("/scim/v2", scimRoutes(scim.service, clientOf, outside));
   }
   // Before the models admin, which also lists roles but for fewer people.
   if (users) app.route("/api/v1", userAdminRoutes(users, clientOf, now));

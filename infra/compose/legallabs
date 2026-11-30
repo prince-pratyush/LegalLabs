@@ -10,7 +10,7 @@ usage:
   ./legallabs backup create
   ./legallabs backup verify backups/<backup>
   ./legallabs backup ledger
-  ./legallabs backup restore backups/<backup> [--ledger backups/<record>] [--accept-unreplayed-deletions]
+  ./legallabs backup restore backups/<backup> [--ledger backups/<record>] [--accept-unreplayed-deletions] [--accept-unreplayed-access]
   ./legallabs backup keys backups/<backup>
   ./legallabs evidence
 USAGE
@@ -85,7 +85,7 @@ case "$action" in
           flags="$flags --ledger $record"
           shift 2
           ;;
-        --accept-unreplayed-deletions)
+        --accept-unreplayed-deletions | --accept-unreplayed-access)
           flags="$flags $1"
           shift
           ;;

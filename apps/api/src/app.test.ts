@@ -1,12 +1,18 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { request as rawRequest } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { serve } from "@hono/node-server";
 import { createGateway } from "@legallabs/model-gateway";
 import { afterAll, describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
 import { createAuth } from "./auth/auth.js";
 import { createDrafts } from "./drafts/drafts.js";
+import { createScimAdmin } from "./scim/admin.js";
+import { createScim } from "./scim/service.js";
 import { PASSWORD, seedMember, testDocuments, testPool, testThreads } from "./test-db.js";
+import { seedScim } from "./test-scim.js";
 
 const pool = testPool();
 afterAll(() => pool.end());
@@ -393,5 +399,102 @@ describe("the address list (SEC-044)", () => {
     });
     expect(session.status).toBe(403);
     expect((await outside.request("/healthz")).status).toBe(200);
+  });
+});
+
+describe("the address list and SCIM (F-145)", () => {
+  const app = (ip = "198.51.100.7") =>
+    createApp({
+      auth: createAuth(pool),
+      documents: testDocuments(pool),
+      threads: testThreads(pool, testDocuments(pool)),
+      drafts: createDrafts(pool, {
+        gateway: createGateway({ providers: {}, recordUsage: async () => {} }),
+      }),
+      scim: { service: createScim(pool), admin: createScimAdmin(pool) },
+      clientIp: () => ip,
+      allowedIps: ["203.0.113.0/24"],
+    });
+  const users = (token: string) =>
+    app().request("/scim/v2/Users", { headers: { authorization: `Bearer ${token}` } });
+
+  it("answers an identity provider outside it that SCIM's own list admits", async () => {
+    const w = await seedScim(pool, { scim_ip_allowlist: ["198.51.100.0/24"] });
+    expect((await users(w.token)).status).toBe(200);
+  });
+
+  it("stays closed outside it when SCIM has no list of its own, or another", async () => {
+    for (const settings of [{}, { scim_ip_allowlist: [] }, { scim_ip_allowlist: ["192.0.2.1"] }]) {
+      const w = await seedScim(pool, settings);
+      expect((await users(w.token)).status).toBe(403);
+    }
+    expect((await users("scim_not-a-real-token")).status).toBe(401);
+  });
+
+  it("limits how often an address outside it may knock, and nobody inside", async () => {
+    for (const [ip, then] of [
+      ["198.51.100.7", 429],
+      ["203.0.113.9", 401],
+    ] as const) {
+      const one = app(ip);
+      for (let i = 0; i < 600; i++) await one.request("/scim/v2/Users");
+      const res = await one.request("/scim/v2/Users");
+      expect(res.status).toBe(then);
+      if (then === 429) expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
+    }
+  });
+
+  it("opens nothing else, however the path is written", async () => {
+    const server = serve({ fetch: app().fetch, port: 0, hostname: "127.0.0.1" });
+    await new Promise((resolve) => server.once("listening", resolve));
+    const { port } = server.address() as AddressInfo;
+    // Sent as written: a client library would tidy the dots away.
+    const get = (path: string) =>
+      new Promise<{ status: number; realm: string; body: string }>((resolve, reject) => {
+        const req = rawRequest({ port, host: "127.0.0.1", path }, (res) => {
+          let body = "";
+          res.on("data", (d) => {
+            body += d;
+          });
+          res.on("end", () =>
+            resolve({
+              status: res.statusCode ?? 0,
+              realm: String(res.headers["www-authenticate"] ?? ""),
+              body,
+            }),
+          );
+        });
+        req.on("error", reject);
+        req.end();
+      });
+    try {
+      for (const path of [
+        "/auth/session",
+        "/scim/v2/../../auth/session",
+        "/scim/v2/%2e%2e/%2e%2e/auth/session",
+        "/scim/v2/.%2E/.%2E/auth/session",
+        "/scim/v2\\..\\..\\auth\\session",
+        "/scim/v2%2F..%2F..%2Fauth%2Fsession",
+        "/scim/v2/..%2f..%2fauth%2fsession",
+        "/scim/v2/..;/..;/auth/session",
+        "//scim/v2/../../auth/session",
+        "/scim/v2x",
+        "/scim/v2%2fUsers",
+        "/SCIM/v2/Users",
+        "/api/v1/documents?next=/scim/v2/",
+        "/api/v1/admin/scim",
+      ]) {
+        const res = await get(path);
+        const refused = res.status === 403 && res.body.includes("IP_NOT_ALLOWED");
+        // Or SCIM's own router took it, and asked for its own token.
+        const scims = res.status === 401 && res.realm === 'Bearer realm="scim"';
+        // Or the server would not read it at all.
+        expect(refused || scims || res.status === 400, `${path}: ${res.status} ${res.body}`).toBe(
+          true,
+        );
+      }
+    } finally {
+      server.close();
+    }
   });
 });
